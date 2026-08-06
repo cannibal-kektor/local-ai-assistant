@@ -1,0 +1,40 @@
+# IDE
+.idea/
+.idea/*
+*.iml
+
+# Virtual environments
+.venv/
+backend/.venv/
+venv/
+
+# Environment files
+.env
+backend/.env
+
+# Model weights
+*.gguf
+
+# Python bytecode
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Packaging / build artifacts
+build/
+dist/
+*.egg-info/
+.eggs/
+wheels/
+
+# Lint / type-check caches
+.ruff_cache/
+.mypy_cache/
+.cache/
+
+# Editor / OS temp files
+*.swp
+*.swo
+*~
+.DS_Store
+Thumbs.db
