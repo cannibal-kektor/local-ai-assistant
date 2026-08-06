@@ -12,9 +12,6 @@ venv/
 .env
 backend/.env
 
-# Model weights
-*.gguf
-
 # Python bytecode
 __pycache__/
 *.py[cod]
@@ -26,11 +23,6 @@ dist/
 *.egg-info/
 .eggs/
 wheels/
-
-# Lint / type-check caches
-.ruff_cache/
-.mypy_cache/
-.cache/
 
 # Editor / OS temp files
 *.swp

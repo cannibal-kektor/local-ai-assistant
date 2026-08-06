@@ -1,17 +1,14 @@
 from __future__ import annotations
 
 import contextlib
-import logging
 from collections.abc import Callable
 
 from local_ai_assistant.application.chat_service import ChatService
 from local_ai_assistant.ports.llm import LLMError
 
-logger = logging.getLogger(__name__)
-
-_EXIT_COMMANDS = {"/exit", "/quit"}
+_EXIT_COMMANDS = {"exit", "/exit", "/quit"}
 _PROMPT = "> "
-_STARTUP_MESSAGE = "Local AI Assistant. Type /exit or /quit to leave."
+_STARTUP_MESSAGE = "Local AI Assistant. Type exit, /exit, or /quit to leave."
 _GOODBYE_MESSAGE = "Goodbye."
 _ERROR_MESSAGE = "LLM: sorry, something went wrong while generating a response. Please try again."
 
@@ -47,8 +44,7 @@ class ConsoleInterface:
                 return
             try:
                 response = self._chat_service.send(text)
-            except LLMError as exc:
-                logger.warning("Failed to generate a response: %s", exc)
+            except LLMError:
                 self._writer(_ERROR_MESSAGE)
                 continue
             self._writer(f"LLM: {response}")

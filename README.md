@@ -1,19 +1,33 @@
 # Local AI Assistant
 
-Console AI assistant running a local GGUF model through `llama-cpp-python`.
+Console AI assistant that talks to a local [Ollama](https://ollama.com) server through its
+OpenAI-compatible HTTP API.
 
-## Run locally
+## Prerequisites
+
+- Ollama must be running (`ollama serve`, or the Ollama desktop app).
+- Pull the model:
+
+  ```bash
+  ollama pull qwen3:0.6b
+  ```
+
+## Setup
 
 ```bash
-make install-dev
-make download-model
-make run
+python3.12 -m venv .venv
+source .venv/bin/activate
+python -m pip install -e backend
 ```
-Exit with /exit, /quit, Ctrl+C, or Ctrl+D.
 
-Remote server
+## Run
+
 ```bash
-make install VENV=/root/tz/.venv
-make download-model VENV=/root/tz/.venv
-make run VENV=/root/tz/.venv
+source .venv/bin/activate
+local-ai-assistant
+```
+or 
+```bash
+source .venv/bin/activate
+python -m local_ai_assistant
 ```
