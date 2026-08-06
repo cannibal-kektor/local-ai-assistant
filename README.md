@@ -19,6 +19,16 @@ python3.12 -m venv .venv
 source .venv/bin/activate
 python -m pip install -e backend
 ```
+## Настройка
+
+История диалогов сохраняется в PostgreSQL. Необходим доступный сервер PostgreSQL.
+Перед запуском приложения задайте `DATABASE_URL`:
+
+```bash
+export DATABASE_URL="postgresql+psycopg://laa:<password>@localhost:5432/laa"
+```
+
+Недостающие таблицы и индексы создаются автоматически при запуске приложения.
 
 ## Запуск
 
