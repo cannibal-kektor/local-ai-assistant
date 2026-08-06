@@ -1,18 +1,18 @@
-# Local AI Assistant
+# Локальный ИИ-ассистент
 
-Console AI assistant that talks to a local [Ollama](https://ollama.com) server through its
-OpenAI-compatible HTTP API.
+Консольный ИИ-ассистент, взаимодействующий с локальным сервером [Ollama](https://ollama.com)
+через его OpenAI-совместимый HTTP API.
 
-## Prerequisites
+## Требования
 
-- Ollama must be running (`ollama serve`, or the Ollama desktop app).
-- Pull the model:
+- Ollama должна быть запущена (`ollama serve` или desktop-приложение Ollama).
+- Скачайте модель:
 
   ```bash
   ollama pull qwen3:0.6b
   ```
 
-## Setup
+## Установка
 
 ```bash
 python3.12 -m venv .venv
@@ -20,13 +20,13 @@ source .venv/bin/activate
 python -m pip install -e backend
 ```
 
-## Run
+## Запуск
 
 ```bash
 source .venv/bin/activate
 local-ai-assistant
 ```
-or 
+или
 ```bash
 source .venv/bin/activate
 python -m local_ai_assistant

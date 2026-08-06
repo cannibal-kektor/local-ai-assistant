@@ -16,6 +16,7 @@ class Settings:
 
     @classmethod
     def from_env(cls) -> Settings:
+        """Загружает настройки приложения из переменных окружения."""
         return cls(
             base_url=os.environ.get("OLLAMA_BASE_URL", _DEFAULT_BASE_URL),
             api_key=os.environ.get("OLLAMA_API_KEY", _DEFAULT_API_KEY),

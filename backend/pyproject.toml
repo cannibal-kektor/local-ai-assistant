@@ -1,7 +1,7 @@
 [project]
 name = "local-ai-assistant"
 version = "0.1.0"
-description = "Console AI assistant that talks to a local Ollama server through its OpenAI-compatible API."
+description = "Консольный ИИ-ассистент, взаимодействующий с локальным сервером Ollama через его OpenAI-совместимый API."
 requires-python = ">=3.12"
 dependencies = [
   "openai>=2.11.0,<3",

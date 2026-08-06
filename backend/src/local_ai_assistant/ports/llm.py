@@ -11,4 +11,6 @@ class LLMError(Exception):
 
 
 class LLMClient(Protocol):
-    def generate(self, messages: Sequence[Message]) -> str: ...
+    def generate(self, messages: Sequence[Message]) -> str:
+        """Отправляет сообщения языковой модели и возвращает её ответ."""
+        ...

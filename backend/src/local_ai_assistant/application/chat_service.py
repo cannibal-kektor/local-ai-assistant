@@ -10,11 +10,13 @@ class BlankInputError(ValueError):
 
 class ChatService:
     def __init__(self, llm_client: LLMClient) -> None:
+        """Сохраняет клиента LLM, используемого для получения ответов."""
         self._llm_client = llm_client
 
     def send(self, user_text: str) -> str:
+        """Отправляет текст пользователя языковой модели и возвращает её ответ."""
         text = user_text.strip()
         if not text:
-            raise BlankInputError("user input must not be blank")
+            raise BlankInputError("текст сообщения пользователя не должен быть пустым")
         messages = (Message(role="user", content=text),)
         return self._llm_client.generate(messages)

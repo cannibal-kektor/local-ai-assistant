@@ -6,11 +6,11 @@ from collections.abc import Callable
 from local_ai_assistant.application.chat_service import ChatService
 from local_ai_assistant.ports.llm import LLMError
 
-_EXIT_COMMANDS = {"exit", "/exit", "/quit"}
-_PROMPT = "> "
-_STARTUP_MESSAGE = "Local AI Assistant. Type exit, /exit, or /quit to leave."
-_GOODBYE_MESSAGE = "Goodbye."
-_ERROR_MESSAGE = "LLM: sorry, something went wrong while generating a response. Please try again."
+_EXIT_COMMANDS = {"exit", "/exit", "/quit", "выход"}
+_PROMPT = "Вы: "
+_STARTUP_MESSAGE = "Локальный ИИ-ассистент. Чтобы выйти, введите exit, /exit, /quit или выход."
+_GOODBYE_MESSAGE = "До свидания."
+_ERROR_MESSAGE = "Ассистент: извините, при получении ответа произошла ошибка. Попробуйте ещё раз."
 
 
 class ConsoleInterface:
@@ -21,21 +21,26 @@ class ConsoleInterface:
         reader: Callable[[str], str] = input,
         writer: Callable[[str], None] = print,
     ) -> None:
+        """Сохраняет сервис чата и функции ввода-вывода консоли."""
         self._chat_service = chat_service
         self._reader = reader
         self._writer = writer
 
     def run(self) -> None:
+        """Запускает основной цикл консольного интерфейса."""
         self._writer(_STARTUP_MESSAGE)
+        # Ctrl+C поднимает KeyboardInterrupt — гасим его, чтобы выйти без traceback
         with contextlib.suppress(KeyboardInterrupt):
             self._loop()
         self._writer(_GOODBYE_MESSAGE)
 
     def _loop(self) -> None:
+        """Читает ввод пользователя и обрабатывает команды выхода и запросы к ассистенту."""
         while True:
             try:
                 raw_input = self._reader(_PROMPT)
             except EOFError:
+                # Ctrl+D закрывает поток ввода — завершаем работу без traceback
                 return
             text = raw_input.strip()
             if not text:
@@ -47,4 +52,4 @@ class ConsoleInterface:
             except LLMError:
                 self._writer(_ERROR_MESSAGE)
                 continue
-            self._writer(f"LLM: {response}")
+            self._writer(f"Ассистент: {response}")
