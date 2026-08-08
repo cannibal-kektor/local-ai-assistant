@@ -2,16 +2,12 @@ from __future__ import annotations
 
 import sys
 
-from sqlalchemy.exc import SQLAlchemyError
+import psycopg
 
 from local_ai_assistant.application.chat_service import ChatService
 from local_ai_assistant.config import ConfigurationError, Settings
-from local_ai_assistant.infrastructure.database.engine import (
-    create_database_engine,
-    create_session_factory,
-    initialize_database,
-)
-from local_ai_assistant.infrastructure.database.repository import SQLAlchemyConversationRepository
+from local_ai_assistant.infrastructure.database.repository import PsycopgConversationRepository
+from local_ai_assistant.infrastructure.database.schema import initialize_database
 from local_ai_assistant.infrastructure.ollama_openai_client import OllamaOpenAIClient
 from local_ai_assistant.presentation.console import ConsoleInterface
 
@@ -26,8 +22,7 @@ def main() -> int:
 
     try:
         conversation_repository = initialize_repository(settings)
-    except SQLAlchemyError as exc:
-        # У исключений SQLAlchemy длинный многострочный текст — оставляем только первую строку
+    except psycopg.Error as exc:
         reason = str(exc).splitlines()[0]
         print(f"Ошибка инициализации базы данных: {reason}", file=sys.stderr)
         return 1
@@ -42,12 +37,12 @@ def main() -> int:
     console.run()
     return 0
 
-def initialize_repository(settings: Settings) -> SQLAlchemyConversationRepository:
-    """Создаёт подключение к БД, создаёт недостающие таблицы и возвращает репозиторий диалогов."""
-    engine = create_database_engine(settings.database_url)
-    initialize_database(engine)
-    session_factory = create_session_factory(engine)
-    return SQLAlchemyConversationRepository(session_factory)
+
+def initialize_repository(settings: Settings) -> PsycopgConversationRepository:
+    """Создаёт недостающие таблицы и индексы в БД и возвращает репозиторий диалогов."""
+    initialize_database(settings.database_url)
+    return PsycopgConversationRepository(settings.database_url)
+
 
 if __name__ == "__main__":
     sys.exit(main())

@@ -25,7 +25,7 @@ python -m pip install -e backend
 Перед запуском приложения задайте `DATABASE_URL`:
 
 ```bash
-export DATABASE_URL="postgresql+psycopg://laa:<password>@localhost:5432/laa"
+export DATABASE_URL="postgresql://tzuser:<PASSWORD>@localhost:5432/tzdb"
 ```
 
 Недостающие таблицы и индексы создаются автоматически при запуске приложения.
