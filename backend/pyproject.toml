@@ -6,6 +6,9 @@ requires-python = ">=3.12"
 dependencies = [
   "openai>=2.11.0,<3",
   "psycopg[binary]>=3.3.4,<4",
+  "fastapi>=0.141.1,<1",
+  "uvicorn>=0.52.1,<1",
+  "pydantic>=2.13.4,<3",
 ]
 
 [project.scripts]

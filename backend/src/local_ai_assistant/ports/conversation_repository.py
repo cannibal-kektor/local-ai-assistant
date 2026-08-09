@@ -17,6 +17,14 @@ class ConversationRepository(Protocol):
         """Возвращает последний по времени обновления диалог или None, если диалогов ещё нет."""
         ...
 
+    def list_conversations(self) -> Sequence[Conversation]:
+        """Возвращает все диалоги в порядке updated_at DESC, created_at DESC, id DESC."""
+        ...
+
+    def find_conversation(self, conversation_id: UUID) -> Conversation | None:
+        """Возвращает диалог по идентификатору или None, если он не найден."""
+        ...
+
     def load_messages(self, conversation_id: UUID) -> Sequence[Message]:
         """Возвращает все сообщения указанного диалога в хронологическом порядке."""
         ...

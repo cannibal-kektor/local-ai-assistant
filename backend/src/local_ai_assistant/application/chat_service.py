@@ -13,6 +13,10 @@ class BlankInputError(ValueError):
     pass
 
 
+class ConversationNotFoundError(Exception):
+    pass
+
+
 class ChatService:
     def __init__(self, llm_client: LLMClient, conversation_repository: ConversationRepository) -> None:
         """Сохраняет клиента LLM и репозиторий диалогов, используемые для работы с чатом."""
@@ -27,6 +31,17 @@ class ChatService:
         """Возвращает последний по времени обновления диалог или None, если диалогов ещё нет."""
         return self._conversation_repository.find_latest_conversation()
 
+    def list_conversations(self) -> Sequence[Conversation]:
+        """Возвращает все диалоги, упорядоченные от самого недавно активного к самому старому."""
+        return self._conversation_repository.list_conversations()
+
+    def require_conversation(self, conversation_id: UUID) -> Conversation:
+        """Возвращает диалог по идентификатору или поднимает ConversationNotFoundError, если его нет."""
+        conversation = self._conversation_repository.find_conversation(conversation_id)
+        if conversation is None:
+            raise ConversationNotFoundError(f"диалог {conversation_id} не найден")
+        return conversation
+
     def load_history(self, conversation_id: UUID) -> Sequence[Message]:
         """Возвращает всю сохранённую историю сообщений указанного диалога."""
         return self._conversation_repository.load_messages(conversation_id)
@@ -37,6 +52,7 @@ class ChatService:
         text = user_text.strip()
         if not text:
             raise BlankInputError("текст сообщения пользователя не должен быть пустым")
+        self.require_conversation(conversation_id)
         history = self._conversation_repository.load_messages(conversation_id)
         messages = (*history, Message(role="user", content=text))
         response = self._llm_client.generate(messages)

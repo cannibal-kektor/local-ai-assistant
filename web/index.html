@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>ИИ-ассистент</title>
+<link rel="stylesheet" href="/static/styles.css">
+</head>
+<body>
+<div class="app">
+  <aside class="sidebar">
+    <div class="sidebar__header">
+      <h1 class="sidebar__title">ИИ-ассистент</h1>
+      <button id="new-conversation-btn" class="btn btn--primary btn--block" type="button">+ Новый диалог</button>
+    </div>
+    <nav id="conversation-list" class="conversation-list">
+      <p class="conversation-list__empty" id="conversation-list-empty" hidden>Пока нет диалогов.</p>
+    </nav>
+  </aside>
+
+  <main class="chat">
+    <div id="chat-error" class="banner banner--error" hidden></div>
+
+    <div id="messages" class="messages">
+      <p class="messages__empty" id="messages-empty" hidden>Сообщений пока нет. Напишите что-нибудь, чтобы начать диалог.</p>
+      <p class="messages__empty" id="messages-loading" hidden>Загрузка сообщений…</p>
+    </div>
+
+    <div id="generating-indicator" class="generating-indicator" hidden>Ассистент думает…</div>
+
+    <form id="message-form" class="message-form">
+      <textarea
+        id="message-input"
+        class="message-input"
+        placeholder="Напишите сообщение… (Enter — отправить, Shift+Enter — новая строка)"
+        rows="1"
+      ></textarea>
+      <button id="send-btn" class="btn btn--primary" type="submit">Отправить</button>
+    </form>
+  </main>
+</div>
+
+<script src="/static/app.js"></script>
+</body>
+</html>
