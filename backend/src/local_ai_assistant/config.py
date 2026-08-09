@@ -31,3 +31,16 @@ class Settings:
             api_key=os.environ.get("OLLAMA_API_KEY", _DEFAULT_API_KEY),
             model=os.environ.get("OLLAMA_MODEL", _DEFAULT_MODEL),
         )
+
+
+@dataclass(frozen=True, slots=True)
+class WebSettings:
+    session_secret: str
+
+    @classmethod
+    def from_env(cls) -> WebSettings:
+        """Загружает секрет для подписи сессионных cookie из переменных окружения."""
+        session_secret = os.environ.get("SESSION_SECRET", "").strip()
+        if not session_secret:
+            raise ConfigurationError("необходимо задать переменную окружения SESSION_SECRET")
+        return cls(session_secret=session_secret)

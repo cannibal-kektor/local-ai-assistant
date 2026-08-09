@@ -17,6 +17,7 @@ const messageFormEl = document.getElementById("message-form");
 const messageInputEl = document.getElementById("message-input");
 const sendBtn = document.getElementById("send-btn");
 const errorEl = document.getElementById("chat-error");
+const logoutBtn = document.getElementById("logout-btn");
 
 const dateLabelFormatter = new Intl.DateTimeFormat("ru-RU", {
   day: "2-digit",
@@ -188,11 +189,30 @@ function resizeMessageInput() {
   messageInputEl.style.height = `${messageInputEl.scrollHeight}px`;
 }
 
+async function logout() {
+  hideError();
+  setBusy(true);
+  try {
+    await apiRequest("/api/auth/logout", { method: "POST" });
+    window.location.href = "/login";
+  } catch (err) {
+    showError(err.message);
+    setBusy(false);
+  }
+}
+
 newConversationBtn.addEventListener("click", () => {
   if (state.isBusy) {
     return;
   }
   createConversation();
+});
+
+logoutBtn.addEventListener("click", () => {
+  if (state.isBusy) {
+    return;
+  }
+  logout();
 });
 
 messageFormEl.addEventListener("submit", (event) => {
