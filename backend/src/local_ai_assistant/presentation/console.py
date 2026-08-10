@@ -2,11 +2,17 @@ from __future__ import annotations
 
 import contextlib
 from collections.abc import Callable
+from datetime import UTC, datetime, timedelta
 from getpass import getpass
 from uuid import UUID
 
 from local_ai_assistant.application.auth_service import AuthService
 from local_ai_assistant.application.chat_service import ChatService
+from local_ai_assistant.application.token_quota_service import (
+    TokenLimitExceededError,
+    TokenQuotaService,
+    TokenQuotaStatus,
+)
 from local_ai_assistant.domain.message import Message
 from local_ai_assistant.domain.user import User
 from local_ai_assistant.ports.llm import LLMError
@@ -30,10 +36,13 @@ class ConsoleInterface:
     def __init__(
         self,
         chat_service: ChatService,
-        auth_service: AuthService
+        auth_service: AuthService,
+        token_quota_service: TokenQuotaService,
     ) -> None:
+        """Сохраняет сервисы чата, аутентификации и квоты токенов, используемые консольным интерфейсом."""
         self._chat_service = chat_service
         self._auth_service = auth_service
+        self._token_quota_service = token_quota_service
         self._reader = input
         self._password_reader = getpass
         self._writer = print
@@ -45,6 +54,7 @@ class ConsoleInterface:
         with contextlib.suppress(KeyboardInterrupt):
             user = self._authenticate()
             if user is not None:
+                self._writer(_format_quota_status(self._token_quota_service.get_status(user.id)))
                 conversation_id = self._select_conversation(user.id)
                 if conversation_id is not None:
                     self._loop(user.id, conversation_id)
@@ -104,12 +114,36 @@ class ConsoleInterface:
                 return
             try:
                 response = self._chat_service.send(user_id, conversation_id, text)
+            except TokenLimitExceededError as exc:
+                self._writer(_format_quota_exceeded(exc.reset_at))
+                continue
             except LLMError:
                 self._writer(_ERROR_MESSAGE)
                 continue
             self._writer(f"Ассистент: {response}")
+            self._writer(_format_quota_status(self._token_quota_service.get_status(user_id)))
 
 
 def _role_label(message: Message) -> str:
     """Возвращает русскую подпись роли сообщения для вывода в консоль."""
     return _ROLE_LABELS[message.role]
+
+
+def _format_quota_status(status: TokenQuotaStatus) -> str:
+    """Форматирует текущий процент оставшихся токенов и время до сброса квоты для вывода в консоль."""
+    minutes, seconds = _remaining_minutes_seconds(status.reset_at)
+    percent = round(status.remaining_percent)
+    return f"Осталось {percent}% токенов. Сброс через {minutes} мин {seconds} сек."
+
+
+def _format_quota_exceeded(reset_at: datetime) -> str:
+    """Форматирует сообщение об исчерпанной квоте токенов с временем до её сброса."""
+    minutes, seconds = _remaining_minutes_seconds(reset_at)
+    return f"Лимит токенов исчерпан. Сброс через {minutes} мин {seconds} сек."
+
+
+def _remaining_minutes_seconds(reset_at: datetime) -> tuple[int, int]:
+    """Вычисляет оставшиеся минуты и секунды до момента сброса квоты."""
+    remaining = max(reset_at - datetime.now(UTC), timedelta(0))
+    total_seconds = int(remaining.total_seconds())
+    return total_seconds // 60, total_seconds % 60

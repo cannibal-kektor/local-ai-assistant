@@ -20,6 +20,7 @@ def create_app() -> FastAPI:
         services.chat_service,
         services.auth_service,
         services.user_repository,
+        services.token_quota_service,
         web_dir=_WEB_DIR,
         session_secret=web_settings.session_secret,
     )

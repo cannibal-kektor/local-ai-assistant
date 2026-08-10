@@ -4,6 +4,7 @@ const state = {
   conversations: [],
   activeConversationId: null,
   isBusy: false,
+  quota: null,
 };
 
 const conversationListEl = document.getElementById("conversation-list");
@@ -18,6 +19,11 @@ const messageInputEl = document.getElementById("message-input");
 const sendBtn = document.getElementById("send-btn");
 const errorEl = document.getElementById("chat-error");
 const logoutBtn = document.getElementById("logout-btn");
+const quotaPercentEl = document.getElementById("quota-percent");
+const quotaAbsoluteEl = document.getElementById("quota-absolute");
+const quotaResetEl = document.getElementById("quota-reset");
+
+let quotaCountdownTimer = null;
 
 const dateLabelFormatter = new Intl.DateTimeFormat("ru-RU", {
   day: "2-digit",
@@ -37,7 +43,9 @@ async function apiRequest(path, options) {
     const body = await response.json().catch(() => null);
 
     if (!response.ok) {
-        throw new Error(typeof body?.detail === "string" ? body.detail : GENERIC_NETWORK_ERROR);
+        const err = new Error(typeof body?.detail === "string" ? body.detail : GENERIC_NETWORK_ERROR);
+        err.status = response.status;
+        throw err;
     }
 
     return body;
@@ -115,6 +123,53 @@ function scrollMessagesToBottom() {
   messagesEl.scrollTop = messagesEl.scrollHeight;
 }
 
+async function fetchTokenUsage() {
+  try {
+    const quota = await apiRequest("/api/token-usage");
+    state.quota = quota;
+    renderQuota();
+    scheduleQuotaCountdown();
+  } catch (err) {
+  }
+}
+
+function renderQuota() {
+  if (!state.quota) {
+    return;
+  }
+  const { limit, remaining, remaining_percent: remainingPercent } = state.quota;
+  quotaPercentEl.textContent = `Токены: ${Math.round(remainingPercent)}% осталось`;
+  quotaAbsoluteEl.textContent = `${remaining} из ${limit}`;
+  renderQuotaCountdown(quotaRemainingMs());
+}
+
+function quotaRemainingMs() {
+  const resetAt = new Date(state.quota.reset_at).getTime();
+  return Math.max(resetAt - Date.now(), 0);
+}
+
+function renderQuotaCountdown(remainingMs) {
+  const totalSeconds = Math.floor(remainingMs / 1000);
+  const minutes = String(Math.floor(totalSeconds / 60)).padStart(2, "0");
+  const seconds = String(totalSeconds % 60).padStart(2, "0");
+  quotaResetEl.textContent = `Сброс через ${minutes}:${seconds}`;
+}
+
+function scheduleQuotaCountdown() {
+  if (quotaCountdownTimer) {
+    clearInterval(quotaCountdownTimer);
+  }
+  quotaCountdownTimer = setInterval(() => {
+    const remainingMs = quotaRemainingMs();
+    renderQuotaCountdown(remainingMs);
+    if (remainingMs <= 0) {
+      clearInterval(quotaCountdownTimer);
+      quotaCountdownTimer = null;
+      fetchTokenUsage();
+    }
+  }, 1000);
+}
+
 async function loadConversations() {
   const conversations = await apiRequest("/api/conversations");
   state.conversations = conversations;
@@ -175,8 +230,12 @@ async function sendMessage(text) {
     resizeMessageInput();
 
     await loadConversations();
+    await fetchTokenUsage();
   } catch (err) {
     showError(err.message);
+    if (err.status === 429) {
+      await fetchTokenUsage();
+    }
   } finally {
     generatingIndicatorEl.hidden = true;
     setBusy(false);
@@ -245,6 +304,7 @@ async function init() {
     } else {
       await createConversation();
     }
+    await fetchTokenUsage();
   } catch (err) {
     showError(err.message);
     setBusy(false);

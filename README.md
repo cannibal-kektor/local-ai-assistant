@@ -24,10 +24,10 @@ local-ai-assistant/
 │   ├── pyproject.toml
 │   └── src/
 │       └── local_ai_assistant/
-│           ├── application/       # ChatService, AuthService и сценарии использования
-│           ├── domain/            # Conversation, Message, User
+│           ├── application/       # ChatService, AuthService, TokenQuotaService и сценарии использования
+│           ├── domain/            # Conversation, Message, User, TokenUsage
 │           ├── infrastructure/    # Psycopg, явный SQL, Ollama-клиент, bcrypt, сборка инфраструктуры
-│           ├── ports/             # ConversationRepository, UserRepository, PasswordHasher, LLMClient
+│           ├── ports/             # ConversationRepository, UserRepository, TokenUsageRepository, PasswordHasher, LLMClient
 │           ├── presentation/
 │           │   ├── console.py     # консольный интерфейс
 │           │   └── api/           # FastAPI: схемы, роуты, обработчики ошибок
@@ -67,6 +67,15 @@ export DATABASE_URL="postgresql://tzuser:<PASSWORD>@localhost:5432/tzdb"
 export SESSION_SECRET="<случайная строка>"
 ```
 
+### Часовая квота токенов
+
+У каждого пользователя есть независимый часовой лимит токенов, общий для
+браузерного и консольного интерфейсов. Лимит задаётся переменной окружения
+`TOKEN_LIMIT_PER_HOUR` (целое число больше нуля):
+
+```bash
+export TOKEN_LIMIT_PER_HOUR=10000
+```
 
 ## Запуск консольного интерфейса
 

@@ -24,7 +24,11 @@ def main() -> int:
         print(f"Ошибка инициализации базы данных: {reason}", file=sys.stderr)
         return 1
 
-    console = ConsoleInterface(chat_service=services.chat_service, auth_service=services.auth_service)
+    console = ConsoleInterface(
+        chat_service=services.chat_service,
+        auth_service=services.auth_service,
+        token_quota_service=services.token_quota_service,
+    )
     console.run()
     return 0
 

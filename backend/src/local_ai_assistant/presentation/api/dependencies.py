@@ -7,6 +7,7 @@ from fastapi import Depends, HTTPException, Request, status
 
 from local_ai_assistant.application.auth_service import AuthService
 from local_ai_assistant.application.chat_service import ChatService
+from local_ai_assistant.application.token_quota_service import TokenQuotaService
 from local_ai_assistant.domain.user import User
 from local_ai_assistant.ports.user_repository import UserRepository
 
@@ -38,6 +39,14 @@ def get_user_repository(request: Request) -> UserRepository:
 
 
 UserRepositoryDep = Annotated[UserRepository, Depends(get_user_repository)]
+
+
+def get_token_quota_service(request: Request) -> TokenQuotaService:
+    """Возвращает TokenQuotaService, помещённый в состояние приложения при его создании фабрикой."""
+    return request.app.state.token_quota_service
+
+
+TokenQuotaServiceDep = Annotated[TokenQuotaService, Depends(get_token_quota_service)]
 
 
 def resolve_current_user(request: Request, user_repository: UserRepositoryDep) -> User | None:

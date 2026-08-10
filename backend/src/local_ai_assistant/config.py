@@ -15,6 +15,7 @@ class ConfigurationError(Exception):
 @dataclass(frozen=True, slots=True)
 class Settings:
     database_url: str
+    token_limit_per_hour: int
     base_url: str = _DEFAULT_BASE_URL
     api_key: str = _DEFAULT_API_KEY
     model: str = _DEFAULT_MODEL
@@ -27,10 +28,26 @@ class Settings:
             raise ConfigurationError("необходимо задать переменную окружения DATABASE_URL")
         return cls(
             database_url=database_url,
+            token_limit_per_hour=_parse_token_limit(os.environ.get("TOKEN_LIMIT_PER_HOUR")),
             base_url=os.environ.get("OLLAMA_BASE_URL", _DEFAULT_BASE_URL),
             api_key=os.environ.get("OLLAMA_API_KEY", _DEFAULT_API_KEY),
             model=os.environ.get("OLLAMA_MODEL", _DEFAULT_MODEL),
         )
+
+
+def _parse_token_limit(raw: str | None) -> int:
+    """Разбирает и проверяет значение переменной окружения TOKEN_LIMIT_PER_HOUR."""
+    if raw is None or not raw.strip():
+        raise ConfigurationError("необходимо задать переменную окружения TOKEN_LIMIT_PER_HOUR")
+    try:
+        value = int(raw.strip())
+    except ValueError as exc:
+        raise ConfigurationError(
+            "переменная окружения TOKEN_LIMIT_PER_HOUR должна быть целым числом"
+        ) from exc
+    if value <= 0:
+        raise ConfigurationError("переменная окружения TOKEN_LIMIT_PER_HOUR должна быть больше нуля")
+    return value
 
 
 @dataclass(frozen=True, slots=True)

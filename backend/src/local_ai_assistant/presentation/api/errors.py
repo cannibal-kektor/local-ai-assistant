@@ -7,6 +7,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
 from local_ai_assistant.application.chat_service import BlankInputError
+from local_ai_assistant.application.token_quota_service import TokenLimitExceededError
 from local_ai_assistant.domain.conversation import ConversationNotFoundError
 from local_ai_assistant.ports.llm import LLMError
 
@@ -17,6 +18,7 @@ _LLM_ERROR_MESSAGE = "Не удалось получить ответ от ло�
 _GENERIC_ERROR_MESSAGE = "Внутренняя ошибка сервера. Попробуйте ещё раз позже."
 _NOT_FOUND_MESSAGE = "Ресурс не найден."
 _METHOD_NOT_ALLOWED_MESSAGE = "Метод не поддерживается."
+_TOKEN_LIMIT_EXCEEDED_MESSAGE = "Лимит токенов исчерпан. Дождитесь сброса лимита."
 
 
 def register_exception_handlers(app: FastAPI) -> None:
@@ -31,6 +33,14 @@ def register_exception_handlers(app: FastAPI) -> None:
     async def _handle_blank_input(request: Request, exc: BlankInputError) -> JSONResponse:
         """Возвращает 400, если сообщение пользователя оказалось пустым."""
         return JSONResponse(status_code=status.HTTP_400_BAD_REQUEST, content={"detail": _INVALID_REQUEST_MESSAGE})
+
+    @app.exception_handler(TokenLimitExceededError)
+    async def _handle_token_limit_exceeded(request: Request, exc: TokenLimitExceededError) -> JSONResponse:
+        """Возвращает 429, если пользователь исчерпал часовую квоту токенов."""
+        return JSONResponse(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            content={"detail": _TOKEN_LIMIT_EXCEEDED_MESSAGE},
+        )
 
     @app.exception_handler(LLMError)
     async def _handle_llm_error(request: Request, exc: LLMError) -> JSONResponse:
