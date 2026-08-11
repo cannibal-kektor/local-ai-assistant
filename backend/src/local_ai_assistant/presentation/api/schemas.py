@@ -62,6 +62,14 @@ class LogoutResponse(BaseModel):
     detail: str
 
 
+class UploadDocumentResponse(BaseModel):
+    """Ответ на успешную загрузку документа: идентификатор, имя файла и число фрагментов."""
+
+    document_id: UUID
+    filename: str
+    chunks_count: int
+
+
 class TokenUsageOut(BaseModel):
     """Текущее состояние часовой квоты токенов пользователя."""
 

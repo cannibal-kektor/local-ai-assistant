@@ -7,9 +7,14 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
 from local_ai_assistant.application.chat_service import BlankInputError
+from local_ai_assistant.application.document_ingestion_service import (
+    DocumentTitleTooLongError,
+    UnsupportedDocumentTypeError,
+)
+from local_ai_assistant.application.text_document_parser import EmptyDocumentError, InvalidDocumentEncodingError
 from local_ai_assistant.application.token_quota_service import TokenLimitExceededError
 from local_ai_assistant.domain.conversation import ConversationNotFoundError
-from local_ai_assistant.ports.document_repository import DocumentRepositoryError
+from local_ai_assistant.ports.document_repository import DocumentRepositoryError, DocumentSaveError
 from local_ai_assistant.ports.embedding import EmbeddingError
 from local_ai_assistant.ports.llm import LLMError
 
@@ -22,6 +27,11 @@ _GENERIC_ERROR_MESSAGE = "Внутренняя ошибка сервера. По
 _NOT_FOUND_MESSAGE = "Ресурс не найден."
 _METHOD_NOT_ALLOWED_MESSAGE = "Метод не поддерживается."
 _TOKEN_LIMIT_EXCEEDED_MESSAGE = "Лимит токенов исчерпан. Дождитесь сброса лимита."
+_UNSUPPORTED_DOCUMENT_TYPE_MESSAGE = "Поддерживаются только текстовые файлы с расширением .txt."
+_INVALID_DOCUMENT_ENCODING_MESSAGE = "Файл должен содержать текст в кодировке UTF-8."
+_EMPTY_DOCUMENT_MESSAGE = "Файл не должен быть пустым."
+_DOCUMENT_TITLE_TOO_LONG_MESSAGE = "Имя файла слишком длинное."
+_DOCUMENT_SAVE_ERROR_MESSAGE = "Не удалось сохранить документ."
 
 
 def register_exception_handlers(app: FastAPI) -> None:
@@ -62,6 +72,43 @@ def register_exception_handlers(app: FastAPI) -> None:
         """Возвращает 502 при сбое поиска по базе знаний, не раскрывая детали ошибки клиенту."""
         logger.error("Ошибка поиска похожих фрагментов документов: %s", exc)
         return JSONResponse(status_code=status.HTTP_502_BAD_GATEWAY, content={"detail": _RETRIEVAL_ERROR_MESSAGE})
+
+    @app.exception_handler(UnsupportedDocumentTypeError)
+    async def _handle_unsupported_document_type(request: Request, exc: UnsupportedDocumentTypeError) -> JSONResponse:
+        """Возвращает 415, если загруженный файл не является текстовым файлом с расширением .txt."""
+        return JSONResponse(
+            status_code=status.HTTP_415_UNSUPPORTED_MEDIA_TYPE,
+            content={"detail": _UNSUPPORTED_DOCUMENT_TYPE_MESSAGE},
+        )
+
+    @app.exception_handler(InvalidDocumentEncodingError)
+    async def _handle_invalid_document_encoding(
+        request: Request, exc: InvalidDocumentEncodingError
+    ) -> JSONResponse:
+        """Возвращает 400, если содержимое файла не удалось декодировать как UTF-8."""
+        return JSONResponse(
+            status_code=status.HTTP_400_BAD_REQUEST, content={"detail": _INVALID_DOCUMENT_ENCODING_MESSAGE}
+        )
+
+    @app.exception_handler(DocumentTitleTooLongError)
+    async def _handle_document_title_too_long(request: Request, exc: DocumentTitleTooLongError) -> JSONResponse:
+        """Возвращает 400, если имя загруженного файла превышает допустимую длину заголовка документа."""
+        return JSONResponse(
+            status_code=status.HTTP_400_BAD_REQUEST, content={"detail": _DOCUMENT_TITLE_TOO_LONG_MESSAGE}
+        )
+
+    @app.exception_handler(EmptyDocumentError)
+    async def _handle_empty_document(request: Request, exc: EmptyDocumentError) -> JSONResponse:
+        """Возвращает 400, если загруженный файл пуст или содержит только пробельные символы."""
+        return JSONResponse(status_code=status.HTTP_400_BAD_REQUEST, content={"detail": _EMPTY_DOCUMENT_MESSAGE})
+
+    @app.exception_handler(DocumentSaveError)
+    async def _handle_document_save_error(request: Request, exc: DocumentSaveError) -> JSONResponse:
+        """Возвращает 500 при сбое атомарного сохранения документа и его фрагментов в БД."""
+        logger.error("Ошибка сохранения документа: %s", exc)
+        return JSONResponse(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, content={"detail": _DOCUMENT_SAVE_ERROR_MESSAGE}
+        )
 
     @app.exception_handler(RequestValidationError)
     async def _handle_validation_error(request: Request, exc: RequestValidationError) -> JSONResponse:

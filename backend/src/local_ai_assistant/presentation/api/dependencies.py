@@ -7,6 +7,7 @@ from fastapi import Depends, HTTPException, Request, status
 
 from local_ai_assistant.application.auth_service import AuthService
 from local_ai_assistant.application.chat_service import ChatService
+from local_ai_assistant.application.document_ingestion_service import DocumentIngestionService
 from local_ai_assistant.application.token_quota_service import TokenQuotaService
 from local_ai_assistant.domain.user import User
 from local_ai_assistant.ports.user_repository import UserRepository
@@ -47,6 +48,22 @@ def get_token_quota_service(request: Request) -> TokenQuotaService:
 
 
 TokenQuotaServiceDep = Annotated[TokenQuotaService, Depends(get_token_quota_service)]
+
+
+def get_document_ingestion_service(request: Request) -> DocumentIngestionService:
+    """Возвращает DocumentIngestionService, помещённый в состояние приложения при его создании фабрикой."""
+    return request.app.state.document_ingestion_service
+
+
+DocumentIngestionServiceDep = Annotated[DocumentIngestionService, Depends(get_document_ingestion_service)]
+
+
+def get_document_max_size_bytes(request: Request) -> int:
+    """Возвращает настроенный максимальный размер загружаемого документа в байтах."""
+    return request.app.state.document_max_size_bytes
+
+
+DocumentMaxSizeBytesDep = Annotated[int, Depends(get_document_max_size_bytes)]
 
 
 def resolve_current_user(request: Request, user_repository: UserRepositoryDep) -> User | None:

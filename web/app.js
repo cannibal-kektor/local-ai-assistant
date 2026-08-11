@@ -22,6 +22,9 @@ const logoutBtn = document.getElementById("logout-btn");
 const quotaPercentEl = document.getElementById("quota-percent");
 const quotaAbsoluteEl = document.getElementById("quota-absolute");
 const quotaResetEl = document.getElementById("quota-reset");
+const documentFileInputEl = document.getElementById("document-file-input");
+const uploadDocumentBtn = document.getElementById("upload-document-btn");
+const documentUploadMessageEl = document.getElementById("document-upload-message");
 
 let quotaCountdownTimer = null;
 
@@ -217,6 +220,7 @@ async function sendMessage(text) {
   const conversationId = state.activeConversationId;
   hideError();
   setBusy(true);
+  hideDocumentUploadMessage();
   generatingIndicatorEl.hidden = false;
   try {
     const result = await apiRequest(`/api/conversations/${conversationId}/messages`, {
@@ -248,6 +252,36 @@ function resizeMessageInput() {
   messageInputEl.style.height = `${messageInputEl.scrollHeight}px`;
 }
 
+function showDocumentUploadMessage(message, variant) {
+  documentUploadMessageEl.textContent = message;
+  documentUploadMessageEl.className = `banner banner--${variant}`;
+  documentUploadMessageEl.hidden = false;
+}
+
+function hideDocumentUploadMessage() {
+  documentUploadMessageEl.hidden = true;
+  documentUploadMessageEl.textContent = "";
+}
+
+async function uploadDocument(file) {
+  hideDocumentUploadMessage();
+  uploadDocumentBtn.disabled = true;
+  const originalLabel = uploadDocumentBtn.textContent;
+  uploadDocumentBtn.textContent = "Загрузка...";
+  try {
+    const formData = new FormData();
+    formData.append("file", file);
+    const result = await apiRequest("/api/documents/upload", { method: "POST", body: formData });
+    showDocumentUploadMessage(`Документ загружен. Создано фрагментов: ${result.chunks_count}.`, "success");
+  } catch (err) {
+    showDocumentUploadMessage(err.message, "error");
+  } finally {
+    uploadDocumentBtn.disabled = false;
+    uploadDocumentBtn.textContent = originalLabel;
+    documentFileInputEl.value = "";
+  }
+}
+
 async function logout() {
   hideError();
   setBusy(true);
@@ -272,6 +306,21 @@ logoutBtn.addEventListener("click", () => {
     return;
   }
   logout();
+});
+
+uploadDocumentBtn.addEventListener("click", () => {
+  if (uploadDocumentBtn.disabled) {
+    return;
+  }
+  documentFileInputEl.click();
+});
+
+documentFileInputEl.addEventListener("change", () => {
+  const file = documentFileInputEl.files[0];
+  if (!file) {
+    return;
+  }
+  uploadDocument(file);
 });
 
 messageFormEl.addEventListener("submit", (event) => {

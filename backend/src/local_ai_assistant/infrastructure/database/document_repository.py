@@ -1,14 +1,26 @@
 from __future__ import annotations
 
+import uuid
 from collections.abc import Sequence
+from datetime import UTC, datetime
 
 import psycopg
 from pgvector import Vector
 from pgvector.psycopg import register_vector
 from psycopg.rows import dict_row
 
-from local_ai_assistant.domain.document import RetrievedChunk
-from local_ai_assistant.ports.document_repository import DocumentRepositoryError
+from local_ai_assistant.domain.document import PreparedChunk, RetrievedChunk
+from local_ai_assistant.ports.document_repository import DocumentRepositoryError, DocumentSaveError
+
+_INSERT_DOCUMENT = """
+INSERT INTO documents (id, title, content, created_at)
+VALUES (%(id)s, %(title)s, %(content)s, %(created_at)s)
+"""
+
+_INSERT_CHUNK = """
+INSERT INTO document_chunks (document_id, chunk_index, content, embedding, created_at)
+VALUES (%(document_id)s, %(chunk_index)s, %(content)s, %(embedding)s, %(created_at)s)
+"""
 
 _FIND_SIMILAR_CHUNKS = """
 SELECT
@@ -63,3 +75,29 @@ class PsycopgDocumentRepository:
             )
             for row in rows
         )
+
+    def save_document(self, title: str, content: str, chunks: Sequence[PreparedChunk]) -> uuid.UUID:
+        """Атомарно сохраняет документ и все его фрагменты"""
+        document_id = uuid.uuid4()
+        created_at = datetime.now(UTC)
+        try:
+            with psycopg.connect(self._database_url) as connection:
+                register_vector(connection)
+                connection.execute(
+                    _INSERT_DOCUMENT,
+                    {"id": document_id, "title": title, "content": content, "created_at": created_at},
+                )
+                for chunk in chunks:
+                    connection.execute(
+                        _INSERT_CHUNK,
+                        {
+                            "document_id": document_id,
+                            "chunk_index": chunk.chunk_index,
+                            "content": chunk.content,
+                            "embedding": Vector(list(chunk.embedding)),
+                            "created_at": created_at,
+                        },
+                    )
+        except psycopg.Error as exc:
+            raise DocumentSaveError(f"Не удалось сохранить документ: {exc}") from exc
+        return document_id
