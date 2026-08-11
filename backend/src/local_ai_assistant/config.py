@@ -6,6 +6,11 @@ from dataclasses import dataclass
 _DEFAULT_BASE_URL = "http://localhost:11434/v1"
 _DEFAULT_API_KEY = "ollama"
 _DEFAULT_MODEL = "qwen3:0.6b"
+_DEFAULT_EMBEDDING_MODEL = "qwen3-embedding:0.6b"
+
+# Косинусное сходство математически лежит в диапазоне [-1, 1]
+_MIN_COSINE_SIMILARITY = -1.0
+_MAX_COSINE_SIMILARITY = 1.0
 
 
 class ConfigurationError(Exception):
@@ -16,9 +21,13 @@ class ConfigurationError(Exception):
 class Settings:
     database_url: str
     token_limit_per_hour: int
+    rag_top_k: int
+    rag_min_similarity: float
+    embedding_dimension: int
     base_url: str = _DEFAULT_BASE_URL
     api_key: str = _DEFAULT_API_KEY
     model: str = _DEFAULT_MODEL
+    embedding_model: str = _DEFAULT_EMBEDDING_MODEL
 
     @classmethod
     def from_env(cls) -> Settings:
@@ -29,9 +38,13 @@ class Settings:
         return cls(
             database_url=database_url,
             token_limit_per_hour=_parse_token_limit(os.environ.get("TOKEN_LIMIT_PER_HOUR")),
+            rag_top_k=_parse_rag_top_k(os.environ.get("RAG_TOP_K")),
+            rag_min_similarity=_parse_rag_min_similarity(os.environ.get("RAG_MIN_SIMILARITY")),
+            embedding_dimension=_parse_embedding_dimension(os.environ.get("EMBEDDING_DIMENSION")),
             base_url=os.environ.get("OLLAMA_BASE_URL", _DEFAULT_BASE_URL),
             api_key=os.environ.get("OLLAMA_API_KEY", _DEFAULT_API_KEY),
             model=os.environ.get("OLLAMA_MODEL", _DEFAULT_MODEL),
+            embedding_model=os.environ.get("OLLAMA_EMBEDDING_MODEL", _DEFAULT_EMBEDDING_MODEL),
         )
 
 
@@ -47,6 +60,48 @@ def _parse_token_limit(raw: str | None) -> int:
         ) from exc
     if value <= 0:
         raise ConfigurationError("переменная окружения TOKEN_LIMIT_PER_HOUR должна быть больше нуля")
+    return value
+
+
+def _parse_rag_top_k(raw: str | None) -> int:
+    """Разбирает и проверяет значение переменной окружения RAG_TOP_K."""
+    if raw is None or not raw.strip():
+        raise ConfigurationError("необходимо задать переменную окружения RAG_TOP_K")
+    try:
+        value = int(raw.strip())
+    except ValueError as exc:
+        raise ConfigurationError("переменная окружения RAG_TOP_K должна быть целым числом") from exc
+    if value <= 0:
+        raise ConfigurationError("переменная окружения RAG_TOP_K должна быть больше нуля")
+    return value
+
+
+def _parse_embedding_dimension(raw: str | None) -> int:
+    """Разбирает и проверяет значение переменной окружения EMBEDDING_DIMENSION."""
+    if raw is None or not raw.strip():
+        raise ConfigurationError("необходимо задать переменную окружения EMBEDDING_DIMENSION")
+    try:
+        value = int(raw.strip())
+    except ValueError as exc:
+        raise ConfigurationError("переменная окружения EMBEDDING_DIMENSION должна быть целым числом") from exc
+    if value <= 0:
+        raise ConfigurationError("переменная окружения EMBEDDING_DIMENSION должна быть больше нуля")
+    return value
+
+
+def _parse_rag_min_similarity(raw: str | None) -> float:
+    """Разбирает и проверяет значение переменной окружения RAG_MIN_SIMILARITY."""
+    if raw is None or not raw.strip():
+        raise ConfigurationError("необходимо задать переменную окружения RAG_MIN_SIMILARITY")
+    try:
+        value = float(raw.strip())
+    except ValueError as exc:
+        raise ConfigurationError("переменная окружения RAG_MIN_SIMILARITY должна быть числом") from exc
+    if not _MIN_COSINE_SIMILARITY <= value <= _MAX_COSINE_SIMILARITY:
+        raise ConfigurationError(
+            "переменная окружения RAG_MIN_SIMILARITY должна быть в диапазоне "
+            f"от {_MIN_COSINE_SIMILARITY} до {_MAX_COSINE_SIMILARITY} (диапазон косинусного сходства)"
+        )
     return value
 
 

@@ -15,6 +15,8 @@ from local_ai_assistant.application.token_quota_service import (
 )
 from local_ai_assistant.domain.message import Message
 from local_ai_assistant.domain.user import User
+from local_ai_assistant.ports.document_repository import DocumentRepositoryError
+from local_ai_assistant.ports.embedding import EmbeddingError
 from local_ai_assistant.ports.llm import LLMError
 
 _EXIT_COMMANDS = {"exit", "/exit", "/quit", "выход"}
@@ -117,7 +119,7 @@ class ConsoleInterface:
             except TokenLimitExceededError as exc:
                 self._writer(_format_quota_exceeded(exc.reset_at))
                 continue
-            except LLMError:
+            except (LLMError, EmbeddingError, DocumentRepositoryError):
                 self._writer(_ERROR_MESSAGE)
                 continue
             self._writer(f"Ассистент: {response}")
