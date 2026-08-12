@@ -1,0 +1,32 @@
+# IDE
+.idea/
+.idea/*
+*.iml
+
+# Virtual environments
+.venv/
+backend/.venv/
+venv/
+
+# Environment files
+.env
+backend/.env
+
+# Python bytecode
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Packaging / build artifacts
+build/
+dist/
+*.egg-info/
+.eggs/
+wheels/
+
+# Editor / OS temp files
+*.swp
+*.swo
+*~
+.DS_Store
+Thumbs.db
