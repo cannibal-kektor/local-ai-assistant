@@ -32,11 +32,13 @@ class ChatService:
         return self._conversation_repository.load_messages(conversation_id)
 
     def send(self, conversation_id: UUID, user_text: str) -> str:
-        """Отправляет текст пользователя языковой модели и возвращает её ответ."""
+        """Отправляет языковой модели сохранённую историю диалога вместе с текущим
+        сообщением пользователя и возвращает сгенерированный ответ."""
         text = user_text.strip()
         if not text:
             raise BlankInputError("текст сообщения пользователя не должен быть пустым")
-        messages = (Message(role="user", content=text),)
+        history = self._conversation_repository.load_messages(conversation_id)
+        messages = (*history, Message(role="user", content=text))
         response = self._llm_client.generate(messages)
         # Сохраняем реплики пользователя и ассистента в БД одной операцией
         self._conversation_repository.append_turn(
