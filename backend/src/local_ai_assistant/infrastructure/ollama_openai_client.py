@@ -7,7 +7,7 @@ from openai import OpenAI
 from openai.types.chat import ChatCompletionMessageParam
 
 from local_ai_assistant.domain.message import Message
-from local_ai_assistant.ports.llm import LLMError
+from local_ai_assistant.ports.llm import LLMError, LLMResponse
 
 
 # Ollama предоставляет HTTP API, совместимый с OpenAI, поэтому
@@ -18,8 +18,8 @@ class OllamaOpenAIClient:
         self._client = OpenAI(base_url=base_url, api_key=api_key)
         self._model = model
 
-    def generate(self, messages: Sequence[Message]) -> str:
-        """Отправляет сообщения локальной модели и возвращает сгенерированный ответ."""
+    def generate(self, messages: Sequence[Message]) -> LLMResponse:
+        """Отправляет сообщения локальной модели и возвращает ответ вместе с фактическим использованием токенов."""
         # Преобразуем доменные сообщения в формат запроса OpenAI-совместимого API
         payload: list[ChatCompletionMessageParam] = [
             {"role": message.role, "content": message.content} for message in messages
@@ -38,4 +38,13 @@ class OllamaOpenAIClient:
         content = response.choices[0].message.content
         if not content or not content.strip():
             raise LLMError("Ollama вернула пустой ответ")
-        return content
+
+        usage = response.usage
+        if usage is None:
+            raise LLMError("Ollama не вернула данные об использовании токенов")
+        prompt_tokens = usage.prompt_tokens
+        completion_tokens = usage.completion_tokens
+        if prompt_tokens is None or completion_tokens is None or prompt_tokens < 0 or completion_tokens < 0:
+            raise LLMError("Ollama вернула некорректные данные об использовании токенов")
+
+        return LLMResponse(content=content, prompt_tokens=prompt_tokens, completion_tokens=completion_tokens)

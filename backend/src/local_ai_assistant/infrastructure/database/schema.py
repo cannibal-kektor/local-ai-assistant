@@ -42,6 +42,16 @@ CREATE INDEX IF NOT EXISTS ix_messages_conversation_id_id
     ON messages (conversation_id, id)
 """
 
+_CREATE_USER_TOKEN_USAGE_TABLE = """
+CREATE TABLE IF NOT EXISTS user_token_usage (
+    user_id UUID PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+    tokens_used BIGINT NOT NULL,
+    window_started_at TIMESTAMPTZ NOT NULL,
+    CONSTRAINT ck_user_token_usage_tokens_used_non_negative
+        CHECK (tokens_used >= 0)
+)
+"""
+
 
 def initialize_database(database_url: str) -> None:
     """Создаёт таблицы и индексы"""
@@ -51,3 +61,4 @@ def initialize_database(database_url: str) -> None:
         connection.execute(_CREATE_CONVERSATIONS_USER_ID_INDEX)
         connection.execute(_CREATE_MESSAGES_TABLE)
         connection.execute(_CREATE_MESSAGES_CONVERSATION_ID_INDEX)
+        connection.execute(_CREATE_USER_TOKEN_USAGE_TABLE)

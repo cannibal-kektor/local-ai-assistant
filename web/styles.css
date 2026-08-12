@@ -54,6 +54,16 @@ body {
   border-top: 1px solid var(--color-border);
 }
 
+.quota-status {
+  margin: 0 0 10px;
+}
+
+.quota-status__line {
+  margin: 0 0 2px;
+  font-size: 12px;
+  color: var(--color-text-muted);
+}
+
 .sidebar__title {
   margin: 0 0 12px;
   font-size: 18px;

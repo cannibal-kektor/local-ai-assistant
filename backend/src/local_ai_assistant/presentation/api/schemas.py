@@ -60,3 +60,13 @@ class LogoutResponse(BaseModel):
     """Ответ на выход из системы."""
 
     detail: str
+
+
+class TokenUsageOut(BaseModel):
+    """Текущее состояние часовой квоты токенов пользователя."""
+
+    limit: int
+    used: int
+    remaining: int
+    remaining_percent: float
+    reset_at: datetime
