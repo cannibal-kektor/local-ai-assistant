@@ -41,3 +41,22 @@ class SendMessageResponse(BaseModel):
     conversation_id: UUID
     user_message: MessageOut
     assistant_message: MessageOut
+
+
+class LoginRequest(BaseModel):
+    """Тело запроса на вход: имя пользователя и пароль."""
+
+    username: str
+    password: str
+
+
+class LoginResponse(BaseModel):
+    """Ответ на успешный вход: имя аутентифицированного пользователя."""
+
+    username: str
+
+
+class LogoutResponse(BaseModel):
+    """Ответ на выход из системы."""
+
+    detail: str

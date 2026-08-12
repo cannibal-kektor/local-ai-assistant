@@ -6,7 +6,8 @@ from fastapi import FastAPI, Request, status
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
-from local_ai_assistant.application.chat_service import BlankInputError, ConversationNotFoundError
+from local_ai_assistant.application.chat_service import BlankInputError
+from local_ai_assistant.domain.conversation import ConversationNotFoundError
 from local_ai_assistant.ports.llm import LLMError
 
 logger = logging.getLogger(__name__)

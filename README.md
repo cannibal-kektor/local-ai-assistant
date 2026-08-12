@@ -3,6 +3,9 @@
 ИИ-ассистент, взаимодействующий с локальным сервером [Ollama](https://ollama.com)
 через его OpenAI-совместимый HTTP API.
 
+Приложение поддерживает несколько пользователей: каждый пользователь входит по
+имени и паролю и видит только свои собственные диалоги.
+
 ## Требования
 
 - Ollama должна быть запущена (`ollama serve` или desktop-приложение Ollama).
@@ -21,20 +24,22 @@ local-ai-assistant/
 │   ├── pyproject.toml
 │   └── src/
 │       └── local_ai_assistant/
-│           ├── application/       # ChatService и сценарии использования
-│           ├── domain/            # Conversation, Message
-│           ├── infrastructure/    # Psycopg, явный SQL, Ollama-клиент, сборка инфраструктуры
-│           ├── ports/             # ConversationRepository, LLMClient
+│           ├── application/       # ChatService, AuthService и сценарии использования
+│           ├── domain/            # Conversation, Message, User
+│           ├── infrastructure/    # Psycopg, явный SQL, Ollama-клиент, bcrypt, сборка инфраструктуры
+│           ├── ports/             # ConversationRepository, UserRepository, PasswordHasher, LLMClient
 │           ├── presentation/
 │           │   ├── console.py     # консольный интерфейс
 │           │   └── api/           # FastAPI: схемы, роуты, обработчики ошибок
-│           ├── composition.py     # сборка ChatService из Settings
+│           ├── composition.py     # сборка сервисов приложения из Settings
 │           ├── web_app.py         # фабрика FastAPI-приложения
 │           └── __main__.py        # точка входа консольного приложения
-└── web/                # браузерный фронтенд: HTML, CSS, vanilla JS 
+└── web/                # браузерный фронтенд: HTML, CSS, vanilla JS
     ├── index.html
+    ├── login.html
     ├── styles.css
-    └── app.js
+    ├── app.js
+    └── login.js
 ```
 
 ## Установка
@@ -53,7 +58,15 @@ python -m pip install -e backend
 export DATABASE_URL="postgresql://tzuser:<PASSWORD>@localhost:5432/tzdb"
 ```
 
-Недостающие таблицы и индексы создаются автоматически при запуске приложения.
+
+Вход в браузерный интерфейс — по имени пользователя и паролю
+(`POST /api/auth/login`), сессия хранится в подписанной cookie (без JWT).
+Для подписи cookie обязательна переменная окружения `SESSION_SECRET`:
+
+```bash
+export SESSION_SECRET="<случайная строка>"
+```
+
 
 ## Запуск консольного интерфейса
 

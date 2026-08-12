@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>Вход — ИИ-ассистент</title>
+<link rel="stylesheet" href="/static/styles.css">
+</head>
+<body>
+<div class="auth">
+  <form id="login-form" class="auth-card">
+    <h1 class="auth-card__title">ИИ-ассистент</h1>
+    <div id="login-error" class="banner banner--error" hidden></div>
+    <label class="auth-field">
+      <span>Имя пользователя</span>
+      <input id="username-input" type="text" name="username" autocomplete="username" required>
+    </label>
+    <label class="auth-field">
+      <span>Пароль</span>
+      <input id="password-input" type="password" name="password" autocomplete="current-password" required>
+    </label>
+    <button id="login-btn" class="btn btn--primary btn--block" type="submit">Войти</button>
+  </form>
+</div>
+
+<script src="/static/login.js"></script>
+</body>
+</html>

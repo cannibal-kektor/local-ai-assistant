@@ -2,17 +2,27 @@ from __future__ import annotations
 
 import psycopg
 
+_CREATE_USERS_TABLE = """
+CREATE TABLE IF NOT EXISTS users (
+    id UUID PRIMARY KEY,
+    username VARCHAR(64) NOT NULL UNIQUE,
+    password_hash TEXT NOT NULL,
+    created_at TIMESTAMPTZ NOT NULL
+)
+"""
+
 _CREATE_CONVERSATIONS_TABLE = """
 CREATE TABLE IF NOT EXISTS conversations (
     id UUID PRIMARY KEY,
+    user_id UUID NOT NULL REFERENCES users (id),
     created_at TIMESTAMPTZ NOT NULL,
     updated_at TIMESTAMPTZ NOT NULL
 )
 """
 
-_CREATE_CONVERSATIONS_UPDATED_AT_INDEX = """
-CREATE INDEX IF NOT EXISTS ix_conversations_updated_at
-    ON conversations (updated_at)
+_CREATE_CONVERSATIONS_USER_ID_INDEX = """
+CREATE INDEX IF NOT EXISTS ix_conversations_user_id_updated_at
+    ON conversations (user_id, updated_at DESC, created_at DESC, id DESC)
 """
 
 _CREATE_MESSAGES_TABLE = """
@@ -36,7 +46,8 @@ CREATE INDEX IF NOT EXISTS ix_messages_conversation_id_id
 def initialize_database(database_url: str) -> None:
     """Создаёт таблицы и индексы"""
     with psycopg.connect(database_url) as connection:
+        connection.execute(_CREATE_USERS_TABLE)
         connection.execute(_CREATE_CONVERSATIONS_TABLE)
-        connection.execute(_CREATE_CONVERSATIONS_UPDATED_AT_INDEX)
+        connection.execute(_CREATE_CONVERSATIONS_USER_ID_INDEX)
         connection.execute(_CREATE_MESSAGES_TABLE)
         connection.execute(_CREATE_MESSAGES_CONVERSATION_ID_INDEX)

@@ -10,3 +10,7 @@ class Conversation:
     id: UUID
     created_at: datetime
     updated_at: datetime
+
+
+class ConversationNotFoundError(Exception):
+    pass
