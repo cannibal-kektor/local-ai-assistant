@@ -3,11 +3,10 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Literal
 
-# Значения соответствуют ролям сообщений в OpenAI-совместимом API
-Role = Literal["system", "user", "assistant"]
+MessageRole = Literal["user", "assistant"]
 
 
 @dataclass(frozen=True, slots=True)
 class Message:
-    role: Role
+    role: MessageRole
     content: str

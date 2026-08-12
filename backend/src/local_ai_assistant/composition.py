@@ -7,6 +7,7 @@ from local_ai_assistant.application.chat_service import ChatService
 from local_ai_assistant.application.document_ingestion_service import DocumentIngestionService
 from local_ai_assistant.application.retrieval_service import RetrievalService
 from local_ai_assistant.application.token_quota_service import TokenQuotaService
+from local_ai_assistant.application.tool_calling_agent import ToolCallingAgent
 from local_ai_assistant.config import Settings
 from local_ai_assistant.infrastructure.composition import (
     create_conversation_repository,
@@ -15,6 +16,7 @@ from local_ai_assistant.infrastructure.composition import (
     create_llm_client,
     create_password_hasher,
     create_token_usage_repository,
+    create_tools,
     create_user_repository,
 )
 from local_ai_assistant.ports.user_repository import UserRepository
@@ -38,6 +40,7 @@ def build_app_services(settings: Settings) -> AppServices:
     embedding_client = create_embedding_client(settings)
     document_repository = create_document_repository(settings)
     password_hasher = create_password_hasher()
+    tools = create_tools(settings)
 
     token_quota_service = TokenQuotaService(repository=token_usage_repository, limit=settings.token_limit_per_hour)
     retrieval_service = RetrievalService(
@@ -46,8 +49,9 @@ def build_app_services(settings: Settings) -> AppServices:
         top_k=settings.rag_top_k,
         min_similarity=settings.rag_min_similarity,
     )
+    tool_calling_agent = ToolCallingAgent(llm_client=llm_client, tools=tools, max_steps=settings.agent_max_steps)
     chat_service = ChatService(
-        llm_client=llm_client,
+        tool_calling_agent=tool_calling_agent,
         conversation_repository=conversation_repository,
         token_quota_service=token_quota_service,
         retrieval_service=retrieval_service,
