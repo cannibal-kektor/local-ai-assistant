@@ -22,6 +22,18 @@ ORDER BY updated_at DESC
 LIMIT 1
 """
 
+_SELECT_ALL_CONVERSATIONS = """
+SELECT id, created_at, updated_at
+FROM conversations
+ORDER BY updated_at DESC, created_at DESC, id DESC
+"""
+
+_SELECT_CONVERSATION_BY_ID = """
+SELECT id, created_at, updated_at
+FROM conversations
+WHERE id = %s
+"""
+
 _SELECT_MESSAGES = """
 SELECT role, content
 FROM messages
@@ -39,6 +51,12 @@ UPDATE conversations
 SET updated_at = %s
 WHERE id = %s
 """
+
+_UPDATED_AT = "updated_at"
+_CREATED_AT = "created_at"
+_ID = "id"
+_CONTENT = "content"
+_ROLE = "role"
 
 
 class PsycopgConversationRepository:
@@ -60,13 +78,29 @@ class PsycopgConversationRepository:
             row = connection.execute(_SELECT_LATEST_CONVERSATION).fetchone()
         if row is None:
             return None
-        return Conversation(id=row["id"], created_at=row["created_at"], updated_at=row["updated_at"])
+        return Conversation(id=row[_ID], created_at=row[_CREATED_AT], updated_at=row[_UPDATED_AT])
+
+    def list_conversations(self) -> Sequence[Conversation]:
+        """Возвращает все диалоги, отсортированные по updated_at, created_at и id по убыванию."""
+        with psycopg.connect(self._database_url, row_factory=dict_row) as connection:
+            rows = connection.execute(_SELECT_ALL_CONVERSATIONS).fetchall()
+        return tuple(
+            Conversation(id=row[_ID], created_at=row[_CREATED_AT], updated_at=row[_UPDATED_AT]) for row in rows
+        )
+
+    def find_conversation(self, conversation_id: uuid.UUID) -> Conversation | None:
+        """Возвращает диалог по идентификатору или None, если он не найден."""
+        with psycopg.connect(self._database_url, row_factory=dict_row) as connection:
+            row = connection.execute(_SELECT_CONVERSATION_BY_ID, (conversation_id,)).fetchone()
+        if row is None:
+            return None
+        return Conversation(id=row[_ID], created_at=row[_CREATED_AT], updated_at=row[_UPDATED_AT])
 
     def load_messages(self, conversation_id: uuid.UUID) -> Sequence[Message]:
         """Возвращает все сообщения диалога в порядке их создания."""
         with psycopg.connect(self._database_url, row_factory=dict_row) as connection:
             rows = connection.execute(_SELECT_MESSAGES, (conversation_id,)).fetchall()
-        return tuple(Message(role=row["role"], content=row["content"]) for row in rows)
+        return tuple(Message(role=row[_ROLE], content=row[_CONTENT]) for row in rows)
 
     def append_turn(
         self,
