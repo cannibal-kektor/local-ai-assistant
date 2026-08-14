@@ -11,6 +11,9 @@
   --color-error-bg: #fdecec;
   --color-error-text: #b3261e;
   --color-error-border: #f6c6c3;
+  --color-success-bg: #eaf6ec;
+  --color-success-text: #1e7a34;
+  --color-success-border: #c3e6cb;
 }
 
 * {
@@ -134,6 +137,20 @@ body {
   background: var(--color-error-bg);
   color: var(--color-error-text);
   border: 1px solid var(--color-error-border);
+}
+
+.banner--success {
+  background: var(--color-success-bg);
+  color: var(--color-success-text);
+  border: 1px solid var(--color-success-border);
+}
+
+.sidebar__footer .banner {
+  margin-bottom: 10px;
+}
+
+.sidebar__footer .btn + .btn {
+  margin-top: 8px;
 }
 
 .messages {

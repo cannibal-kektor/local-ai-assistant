@@ -24,6 +24,9 @@ class Settings:
     rag_top_k: int
     rag_min_similarity: float
     embedding_dimension: int
+    document_max_size_bytes: int
+    document_chunk_size: int
+    document_chunk_overlap: int
     base_url: str = _DEFAULT_BASE_URL
     api_key: str = _DEFAULT_API_KEY
     model: str = _DEFAULT_MODEL
@@ -35,12 +38,18 @@ class Settings:
         database_url = os.environ.get("DATABASE_URL", "").strip()
         if not database_url:
             raise ConfigurationError("необходимо задать переменную окружения DATABASE_URL")
+        document_chunk_size = _parse_document_chunk_size(os.environ.get("DOCUMENT_CHUNK_SIZE"))
         return cls(
             database_url=database_url,
             token_limit_per_hour=_parse_token_limit(os.environ.get("TOKEN_LIMIT_PER_HOUR")),
             rag_top_k=_parse_rag_top_k(os.environ.get("RAG_TOP_K")),
             rag_min_similarity=_parse_rag_min_similarity(os.environ.get("RAG_MIN_SIMILARITY")),
             embedding_dimension=_parse_embedding_dimension(os.environ.get("EMBEDDING_DIMENSION")),
+            document_max_size_bytes=_parse_document_max_size_bytes(os.environ.get("DOCUMENT_MAX_SIZE_BYTES")),
+            document_chunk_size=document_chunk_size,
+            document_chunk_overlap=_parse_document_chunk_overlap(
+                os.environ.get("DOCUMENT_CHUNK_OVERLAP"), document_chunk_size
+            ),
             base_url=os.environ.get("OLLAMA_BASE_URL", _DEFAULT_BASE_URL),
             api_key=os.environ.get("OLLAMA_API_KEY", _DEFAULT_API_KEY),
             model=os.environ.get("OLLAMA_MODEL", _DEFAULT_MODEL),
@@ -101,6 +110,52 @@ def _parse_rag_min_similarity(raw: str | None) -> float:
         raise ConfigurationError(
             "переменная окружения RAG_MIN_SIMILARITY должна быть в диапазоне "
             f"от {_MIN_COSINE_SIMILARITY} до {_MAX_COSINE_SIMILARITY} (диапазон косинусного сходства)"
+        )
+    return value
+
+
+def _parse_document_max_size_bytes(raw: str | None) -> int:
+    """Разбирает и проверяет значение переменной окружения DOCUMENT_MAX_SIZE_BYTES."""
+    if raw is None or not raw.strip():
+        raise ConfigurationError("необходимо задать переменную окружения DOCUMENT_MAX_SIZE_BYTES")
+    try:
+        value = int(raw.strip())
+    except ValueError as exc:
+        raise ConfigurationError(
+            "переменная окружения DOCUMENT_MAX_SIZE_BYTES должна быть целым числом"
+        ) from exc
+    if value <= 0:
+        raise ConfigurationError("переменная окружения DOCUMENT_MAX_SIZE_BYTES должна быть больше нуля")
+    return value
+
+
+def _parse_document_chunk_size(raw: str | None) -> int:
+    """Разбирает и проверяет значение переменной окружения DOCUMENT_CHUNK_SIZE."""
+    if raw is None or not raw.strip():
+        raise ConfigurationError("необходимо задать переменную окружения DOCUMENT_CHUNK_SIZE")
+    try:
+        value = int(raw.strip())
+    except ValueError as exc:
+        raise ConfigurationError("переменная окружения DOCUMENT_CHUNK_SIZE должна быть целым числом") from exc
+    if value <= 0:
+        raise ConfigurationError("переменная окружения DOCUMENT_CHUNK_SIZE должна быть больше нуля")
+    return value
+
+
+def _parse_document_chunk_overlap(raw: str | None, chunk_size: int) -> int:
+    """Разбирает и проверяет значение переменной окружения DOCUMENT_CHUNK_OVERLAP относительно
+    уже разобранного DOCUMENT_CHUNK_SIZE."""
+    if raw is None or not raw.strip():
+        raise ConfigurationError("необходимо задать переменную окружения DOCUMENT_CHUNK_OVERLAP")
+    try:
+        value = int(raw.strip())
+    except ValueError as exc:
+        raise ConfigurationError("переменная окружения DOCUMENT_CHUNK_OVERLAP должна быть целым числом") from exc
+    if value < 0:
+        raise ConfigurationError("переменная окружения DOCUMENT_CHUNK_OVERLAP должна быть не меньше нуля")
+    if value >= chunk_size:
+        raise ConfigurationError(
+            "переменная окружения DOCUMENT_CHUNK_OVERLAP должна быть меньше DOCUMENT_CHUNK_SIZE"
         )
     return value
 

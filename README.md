@@ -25,8 +25,10 @@ local-ai-assistant/
 │   ├── pyproject.toml
 │   └── src/
 │       └── local_ai_assistant/
-│           ├── application/       # ChatService, AuthService, TokenQuotaService, RetrievalService
-│           ├── domain/            # Conversation, Message, User, TokenUsage, RetrievedChunk
+│           ├── application/       # ChatService, AuthService, TokenQuotaService, RetrievalService,
+│           │                     # DocumentIngestionService, text_document_parser, text_chunker
+│           ├── domain/            # Conversation, Message, User, TokenUsage, RetrievedChunk,
+│           │                     # PreparedChunk, IngestedDocument
 │           ├── infrastructure/    # Psycopg, явный SQL, Ollama-клиенты (чат и эмбеддинги), pgvector, bcrypt
 │           ├── ports/             # ConversationRepository, UserRepository, TokenUsageRepository,
 │           │                     # PasswordHasher, LLMClient, EmbeddingClient, DocumentRepository
@@ -87,6 +89,25 @@ export OLLAMA_EMBEDDING_MODEL="qwen3-embedding:0.6b"  # модель эмбед�
 export EMBEDDING_DIMENSION=1024  # размерность вектора этой модели (целое число > 0)
 export RAG_TOP_K=3          # максимум фрагментов, добавляемых в контекст LLM (целое число > 0)
 export RAG_MIN_SIMILARITY=0.35  # минимальное косинусное сходство фрагмента с вопросом, диапазон [-1, 1]
+```
+
+### Загрузка документов в RAG базу знаний
+
+Авторизованный пользователь может загрузить `.txt` файл через браузерный интерфейс
+(кнопка «Загрузить документ» в боковой панели, `POST /api/documents/upload`).
+Загруженный файл проходит конвейер:
+
+```text
+.txt → UTF-8 парсер → чанкинг (RecursiveCharacterTextSplitter) с перекрытием
+     → эмбеддинг qwen3-embedding → атомарная запись в documents/document_chunks
+```
+
+Настройки загрузки:
+
+```bash
+export DOCUMENT_MAX_SIZE_BYTES=1048576  # максимальный размер файла в байтах
+export DOCUMENT_CHUNK_SIZE=1200         # максимальный размер фрагмента в символах
+export DOCUMENT_CHUNK_OVERLAP=200       # перекрытие между соседними фрагментами в символах
 ```
 
 ## Запуск консольного интерфейса

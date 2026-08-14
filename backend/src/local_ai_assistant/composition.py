@@ -4,6 +4,7 @@ from dataclasses import dataclass
 
 from local_ai_assistant.application.auth_service import AuthService
 from local_ai_assistant.application.chat_service import ChatService
+from local_ai_assistant.application.document_ingestion_service import DocumentIngestionService
 from local_ai_assistant.application.retrieval_service import RetrievalService
 from local_ai_assistant.application.token_quota_service import TokenQuotaService
 from local_ai_assistant.config import Settings
@@ -25,6 +26,7 @@ class AppServices:
     auth_service: AuthService
     user_repository: UserRepository
     token_quota_service: TokenQuotaService
+    document_ingestion_service: DocumentIngestionService
 
 
 def build_app_services(settings: Settings) -> AppServices:
@@ -52,9 +54,17 @@ def build_app_services(settings: Settings) -> AppServices:
     )
     auth_service = AuthService(user_repository=user_repository, password_hasher=password_hasher)
 
+    document_ingestion_service = DocumentIngestionService(
+        embedding_client=embedding_client,
+        document_repository=document_repository,
+        chunk_size=settings.document_chunk_size,
+        chunk_overlap=settings.document_chunk_overlap,
+    )
+
     return AppServices(
         chat_service=chat_service,
         auth_service=auth_service,
         user_repository=user_repository,
         token_quota_service=token_quota_service,
+        document_ingestion_service=document_ingestion_service,
     )
