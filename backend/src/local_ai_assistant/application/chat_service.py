@@ -5,11 +5,12 @@ from uuid import UUID
 
 from local_ai_assistant.application.retrieval_service import RetrievalService
 from local_ai_assistant.application.token_quota_service import TokenQuotaService
+from local_ai_assistant.application.tool_calling_agent import AgentExecutionError, ToolCallingAgent
 from local_ai_assistant.domain.conversation import Conversation, ConversationNotFoundError
 from local_ai_assistant.domain.document import RetrievedChunk
 from local_ai_assistant.domain.message import Message
 from local_ai_assistant.ports.conversation_repository import ConversationRepository
-from local_ai_assistant.ports.llm import LLMClient
+from local_ai_assistant.ports.llm import AgentMessage
 
 _RAG_SYSTEM_PREFIX = "Используй приведённый ниже контекст базы знаний при ответе на вопрос пользователя."
 _RAG_SYSTEM_SUFFIX = (
@@ -25,14 +26,14 @@ class BlankInputError(ValueError):
 class ChatService:
     def __init__(
         self,
-        llm_client: LLMClient,
+        tool_calling_agent: ToolCallingAgent,
         conversation_repository: ConversationRepository,
         token_quota_service: TokenQuotaService,
         retrieval_service: RetrievalService,
     ) -> None:
-        """Сохраняет клиента LLM, репозиторий диалогов, сервис квоты токенов и сервис поиска
-        по базе знаний, используемые для работы с чатом."""
-        self._llm_client = llm_client
+        """Сохраняет агента с инструментами, репозиторий диалогов, сервис квоты токенов и сервис
+        поиска по базе знаний, используемые для работы с чатом."""
+        self._tool_calling_agent = tool_calling_agent
         self._conversation_repository = conversation_repository
         self._token_quota_service = token_quota_service
         self._retrieval_service = retrieval_service
@@ -61,8 +62,10 @@ class ChatService:
         return self._conversation_repository.load_messages(user_id, conversation_id)
 
     def send(self, user_id: UUID, conversation_id: UUID, user_text: str) -> str:
-        """Отправляет языковой модели сохранённую историю диалога, релевантный контекст базы
-        знаний (если он нашёлся) и текущее сообщение пользователя, возвращает сгенерированный ответ."""
+        """Отправляет агенту с инструментами сохранённую историю диалога, релевантный контекст
+        базы знаний (если он нашёлся) и текущее сообщение пользователя, возвращает итоговый ответ.
+        Агент сам решает, какие инструменты вызвать; это может привести к нескольким обращениям
+        к LLM — фактическое использование токенов агрегируется по всем из них."""
         text = user_text.strip()
         if not text:
             raise BlankInputError("текст сообщения пользователя не должен быть пустым")
@@ -71,36 +74,42 @@ class ChatService:
         history = self._conversation_repository.load_messages(user_id, conversation_id)
         retrieved_chunks = self._retrieval_service.retrieve(text)
         messages = _build_prompt(retrieved_chunks, history, text)
-        response = self._llm_client.generate(messages)
-        self._token_quota_service.consume(user_id, response.total_tokens)
+        try:
+            agent_response = self._tool_calling_agent.run(messages)
+        except AgentExecutionError as exc:
+            # Уже потраченные до сбоя токены не теряются, даже если итоговый ответ не сформирован.
+            if exc.usage.total_tokens > 0:
+                self._token_quota_service.consume(user_id, exc.usage.total_tokens)
+            raise
+        self._token_quota_service.consume(user_id, agent_response.usage.total_tokens)
         # Сохраняем реплики пользователя и ассистента в БД одной операцией.
-        # Транзитный RAG-контекст в историю диалога никогда не попадает.
         self._conversation_repository.append_turn(
             user_id=user_id,
             conversation_id=conversation_id,
             user_text=text,
-            assistant_text=response.content,
+            assistant_text=agent_response.content,
         )
-        return response.content
+        return agent_response.content
 
 
 def _build_prompt(
     chunks: Sequence[RetrievedChunk],
     history: Sequence[Message],
     user_text: str,
-) -> tuple[Message, ...]:
-    """Собирает временный список сообщений для LLM: RAG-контекст (если найден), история диалога
+) -> tuple[AgentMessage, ...]:
+    """Собирает временный список сообщений для агента: RAG-контекст (если найден), история диалога
     и текущее сообщение пользователя."""
-    user_message = Message(role="user", content=user_text)
+    user_message = AgentMessage(role="user", content=user_text)
+    history_messages = tuple(AgentMessage(role=message.role, content=message.content) for message in history)
     if not chunks:
-        return (*history, user_message)
-    return (_build_rag_system_message(chunks), *history, user_message)
+        return (*history_messages, user_message)
+    return (_build_rag_system_message(chunks), *history_messages, user_message)
 
 
-def _build_rag_system_message(chunks: Sequence[RetrievedChunk]) -> Message:
+def _build_rag_system_message(chunks: Sequence[RetrievedChunk]) -> AgentMessage:
     """Формирует временное системное сообщение с текстом найденных фрагментов базы знаний."""
     blocks = "\n\n".join(
         f"[Документ: «{chunk.document_title}», фрагмент {chunk.chunk_index}]\n{chunk.content}" for chunk in chunks
     )
     content = f"{_RAG_SYSTEM_PREFIX}\n\nКонтекст базы знаний:\n\n{blocks}\n\n{_RAG_SYSTEM_SUFFIX}"
-    return Message(role="system", content=content)
+    return AgentMessage(role="system", content=content)
