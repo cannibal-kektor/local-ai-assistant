@@ -9,10 +9,11 @@
 ## Требования
 
 - Ollama должна быть запущена (`ollama serve` или desktop-приложение Ollama).
-- Скачайте модель:
+- Скачайте модель генерации ответов и модель эмбеддингов:
 
   ```bash
   ollama pull qwen3:0.6b
+  ollama pull qwen3-embedding:0.6b
   ```
 
 ## Структура проекта
@@ -24,10 +25,11 @@ local-ai-assistant/
 │   ├── pyproject.toml
 │   └── src/
 │       └── local_ai_assistant/
-│           ├── application/       # ChatService, AuthService, TokenQuotaService и сценарии использования
-│           ├── domain/            # Conversation, Message, User, TokenUsage
-│           ├── infrastructure/    # Psycopg, явный SQL, Ollama-клиент, bcrypt, сборка инфраструктуры
-│           ├── ports/             # ConversationRepository, UserRepository, TokenUsageRepository, PasswordHasher, LLMClient
+│           ├── application/       # ChatService, AuthService, TokenQuotaService, RetrievalService
+│           ├── domain/            # Conversation, Message, User, TokenUsage, RetrievedChunk
+│           ├── infrastructure/    # Psycopg, явный SQL, Ollama-клиенты (чат и эмбеддинги), pgvector, bcrypt
+│           ├── ports/             # ConversationRepository, UserRepository, TokenUsageRepository,
+│           │                     # PasswordHasher, LLMClient, EmbeddingClient, DocumentRepository
 │           ├── presentation/
 │           │   ├── console.py     # консольный интерфейс
 │           │   └── api/           # FastAPI: схемы, роуты, обработчики ошибок
@@ -75,6 +77,16 @@ export SESSION_SECRET="<случайная строка>"
 
 ```bash
 export TOKEN_LIMIT_PER_HOUR=10000
+```
+
+
+### Переменные окружения RAG
+
+```bash
+export OLLAMA_EMBEDDING_MODEL="qwen3-embedding:0.6b"  # модель эмбеддингов
+export EMBEDDING_DIMENSION=1024  # размерность вектора этой модели (целое число > 0)
+export RAG_TOP_K=3          # максимум фрагментов, добавляемых в контекст LLM (целое число > 0)
+export RAG_MIN_SIMILARITY=0.35  # минимальное косинусное сходство фрагмента с вопросом, диапазон [-1, 1]
 ```
 
 ## Запуск консольного интерфейса

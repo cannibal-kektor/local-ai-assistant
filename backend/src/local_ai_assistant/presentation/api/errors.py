@@ -9,12 +9,15 @@ from fastapi.responses import JSONResponse
 from local_ai_assistant.application.chat_service import BlankInputError
 from local_ai_assistant.application.token_quota_service import TokenLimitExceededError
 from local_ai_assistant.domain.conversation import ConversationNotFoundError
+from local_ai_assistant.ports.document_repository import DocumentRepositoryError
+from local_ai_assistant.ports.embedding import EmbeddingError
 from local_ai_assistant.ports.llm import LLMError
 
 logger = logging.getLogger(__name__)
 
 _INVALID_REQUEST_MESSAGE = "Некорректный запрос."
 _LLM_ERROR_MESSAGE = "Не удалось получить ответ от локальной модели. Попробуйте ещё раз позже."
+_RETRIEVAL_ERROR_MESSAGE = "Не удалось получить контекст базы знаний. Попробуйте ещё раз позже."
 _GENERIC_ERROR_MESSAGE = "Внутренняя ошибка сервера. Попробуйте ещё раз позже."
 _NOT_FOUND_MESSAGE = "Ресурс не найден."
 _METHOD_NOT_ALLOWED_MESSAGE = "Метод не поддерживается."
@@ -47,6 +50,18 @@ def register_exception_handlers(app: FastAPI) -> None:
         """Возвращает 502 при сбое обращения к локальной модели, не раскрывая детали ошибки клиенту."""
         logger.error("Ошибка обращения к языковой модели: %s", exc)
         return JSONResponse(status_code=status.HTTP_502_BAD_GATEWAY, content={"detail": _LLM_ERROR_MESSAGE})
+
+    @app.exception_handler(EmbeddingError)
+    async def _handle_embedding_error(request: Request, exc: EmbeddingError) -> JSONResponse:
+        """Возвращает 502 при сбое получения эмбеддинга, не раскрывая детали ошибки клиенту."""
+        logger.error("Ошибка получения эмбеддинга: %s", exc)
+        return JSONResponse(status_code=status.HTTP_502_BAD_GATEWAY, content={"detail": _RETRIEVAL_ERROR_MESSAGE})
+
+    @app.exception_handler(DocumentRepositoryError)
+    async def _handle_document_repository_error(request: Request, exc: DocumentRepositoryError) -> JSONResponse:
+        """Возвращает 502 при сбое поиска по базе знаний, не раскрывая детали ошибки клиенту."""
+        logger.error("Ошибка поиска похожих фрагментов документов: %s", exc)
+        return JSONResponse(status_code=status.HTTP_502_BAD_GATEWAY, content={"detail": _RETRIEVAL_ERROR_MESSAGE})
 
     @app.exception_handler(RequestValidationError)
     async def _handle_validation_error(request: Request, exc: RequestValidationError) -> JSONResponse:
