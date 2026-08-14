@@ -14,6 +14,8 @@
   --color-success-bg: #eaf6ec;
   --color-success-text: #1e7a34;
   --color-success-border: #c3e6cb;
+  --color-danger: #c0392b;
+  --color-danger-hover: #a5301f;
 }
 
 * {
@@ -243,6 +245,15 @@ body {
 
 .btn--secondary:hover:not(:disabled) {
   background: var(--color-bg);
+}
+
+.btn--danger {
+  background: var(--color-danger);
+  color: #ffffff;
+}
+
+.btn--danger:hover:not(:disabled) {
+  background: var(--color-danger-hover);
 }
 
 .btn--block {

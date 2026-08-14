@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Callable, Iterator, Sequence
 from dataclasses import dataclass
 from typing import Literal, Protocol
 
@@ -36,8 +36,43 @@ class LLMResponse:
         return self.prompt_tokens + self.completion_tokens
 
 
+@dataclass(frozen=True, slots=True)
+class LLMTextDelta:
+    """Фрагмент текста, полученный от модели в рамках потоковой генерации."""
+
+    text: str
+
+
+@dataclass(frozen=True, slots=True)
+class LLMStreamCompleted:
+    """Сигнализирует о завершении потоковой генерации и содержит итоговый ответ модели"""
+
+    response: LLMResponse
+
+
+LLMStreamEvent = LLMTextDelta | LLMStreamCompleted
+
+# Проверка отмены: вызывается без аргументов и поднимает исключение, если генерация была отменена.
+# Позволяет реализации generate_stream() проверять отмену на каждом полученном от провайдера чанке
+# потока — не зная о конкретном механизме отмены приложения.
+CancellationCheck = Callable[[], None]
+
+
 class LLMClient(Protocol):
     def generate(self, messages: Sequence[AgentMessage], tools: Sequence[ToolDefinition]) -> LLMResponse:
         """Отправляет сообщения и доступные инструменты языковой модели и возвращает её ответ —
         текст и/или запрошенные вызовы инструментов — вместе с фактическим использованием токенов."""
+        ...
+
+    def generate_stream(
+        self,
+        messages: Sequence[AgentMessage],
+        tools: Sequence[ToolDefinition],
+        cancellation_check: CancellationCheck,
+    ) -> Iterator[LLMStreamEvent]:
+        """Отправляет сообщения и доступные инструменты языковой модели и потоково возвращает
+        события генерации: текстовые фрагменты по мере поступления и, в конце, единое событие
+        завершения с итоговым ответом и фактическим использованием токенов. Реализация обязана
+        вызывать cancellation_check() на каждом полученном от провайдера чанке потока и закрывать
+        поток провайдера при отмене или при досрочном закрытии этого итератора."""
         ...

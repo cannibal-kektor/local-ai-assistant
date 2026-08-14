@@ -24,6 +24,9 @@ dist/
 .eggs/
 wheels/
 
+# Frontend dependencies (bundle is generated via `npm run build` and committed, see web/package.json)
+node_modules/
+
 # Editor / OS temp files
 *.swp
 *.swo

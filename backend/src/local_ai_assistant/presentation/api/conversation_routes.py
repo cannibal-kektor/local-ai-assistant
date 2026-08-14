@@ -1,9 +1,19 @@
 from __future__ import annotations
 
+from collections.abc import Iterator
 from uuid import UUID
 
 from fastapi import APIRouter, status
+from fastapi.sse import EventSourceResponse, ServerSentEvent
 
+from local_ai_assistant.application.chat_service import (
+    ChatCancelled,
+    ChatCompleted,
+    ChatFailed,
+    ChatGeneration,
+    ChatStreamEvent,
+    ChatTextDelta,
+)
 from local_ai_assistant.presentation.api.dependencies import ChatServiceDep, CurrentUserDep
 from local_ai_assistant.presentation.api.schemas import (
     ConversationOut,
@@ -59,3 +69,42 @@ def send_message(
         user_message=MessageOut(role="user", content=text),
         assistant_message=MessageOut(role="assistant", content=response),
     )
+
+
+@router.post("/{conversation_id}/messages/stream", response_class=EventSourceResponse, response_model=None)
+def send_message_stream(
+    conversation_id: UUID,
+    payload: SendMessageRequest,
+    chat_service: ChatServiceDep,
+    current_user: CurrentUserDep,
+) -> Iterator[ServerSentEvent]:
+    """Отправляет сообщение текущего пользователя в выбранный диалог и потоково возвращает ответ
+    ассистента как Server-Sent Events (`text/event-stream`) """
+    generation = chat_service.start_stream(current_user.id, conversation_id, payload.content)
+    return _sse_body(generation)
+
+
+def _sse_body(generation: ChatGeneration) -> Iterator[ServerSentEvent]:
+    """Отдаёт событие started, затем каждое событие ChatService в виде ServerSentEvent. Закрывает
+    генерацию при любом завершении итерации"""
+    try:
+        yield ServerSentEvent(event="started", data={"generation_id": str(generation.generation_id)})
+        for event in generation.events:
+            yield _to_sse_event(event)
+    finally:
+        generation.close()
+
+
+def _to_sse_event(event: ChatStreamEvent) -> ServerSentEvent:
+    """Преобразует внутреннее событие ChatService в именованное ServerSentEvent протокола SSE."""
+    match event:
+        case ChatTextDelta(text=text):
+            return ServerSentEvent(event="delta", data={"text": text})
+        case ChatCompleted():
+            return ServerSentEvent(event="completed", data={})
+        case ChatCancelled():
+            return ServerSentEvent(event="cancelled", data={})
+        case ChatFailed(message=message):
+            return ServerSentEvent(event="error", data={"message": message})
+        case _:
+            raise AssertionError(f"неизвестный тип события потока чата: {event!r}")

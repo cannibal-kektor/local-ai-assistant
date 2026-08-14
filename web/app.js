@@ -1,11 +1,20 @@
 "use strict";
 
+import { fetchEventSource, EventStreamContentType } from "@microsoft/fetch-event-source";
+
 const state = {
   conversations: [],
   activeConversationId: null,
   isBusy: false,
+  isStreaming: false,
   quota: null,
 };
+
+// Активная потоковая генерация: заполняются в начале sendMessage() и очищаются по её завершении.
+let activeAbortController = null;
+let activeGenerationId = null;
+
+const CANCELLED_SUFFIX = "\n\n[Ответ остановлен.]";
 
 const conversationListEl = document.getElementById("conversation-list");
 const conversationListEmptyEl = document.getElementById("conversation-list-empty");
@@ -17,6 +26,7 @@ const generatingIndicatorEl = document.getElementById("generating-indicator");
 const messageFormEl = document.getElementById("message-form");
 const messageInputEl = document.getElementById("message-input");
 const sendBtn = document.getElementById("send-btn");
+const stopBtn = document.getElementById("stop-btn");
 const errorEl = document.getElementById("chat-error");
 const logoutBtn = document.getElementById("logout-btn");
 const quotaPercentEl = document.getElementById("quota-percent");
@@ -69,14 +79,30 @@ function hideError() {
   errorEl.textContent = "";
 }
 
+function isNavigationBlocked() {
+  return state.isBusy || state.isStreaming;
+}
+
+function refreshControls() {
+  const blocked = isNavigationBlocked();
+  newConversationBtn.disabled = blocked;
+  messageInputEl.disabled = blocked;
+  for (const button of conversationListEl.querySelectorAll(".conversation-item")) {
+    button.disabled = blocked;
+  }
+  sendBtn.hidden = state.isStreaming;
+  sendBtn.disabled = state.isBusy;
+  stopBtn.hidden = !state.isStreaming;
+}
+
 function setBusy(busy) {
   state.isBusy = busy;
-  newConversationBtn.disabled = busy;
-  sendBtn.disabled = busy;
-  messageInputEl.disabled = busy;
-  for (const button of conversationListEl.querySelectorAll(".conversation-item")) {
-    button.disabled = busy;
-  }
+  refreshControls();
+}
+
+function setStreaming(streaming) {
+  state.isStreaming = streaming;
+  refreshControls();
 }
 
 function renderConversationList() {
@@ -88,9 +114,9 @@ function renderConversationList() {
       button.classList.add("is-active");
     }
     button.textContent = formatConversationLabel(conversation.created_at);
-    button.disabled = state.isBusy;
+    button.disabled = isNavigationBlocked();
     button.addEventListener("click", () => {
-      if (state.isBusy || conversation.id === state.activeConversationId) {
+      if (isNavigationBlocked() || conversation.id === state.activeConversationId) {
         return;
       }
       selectConversation(conversation.id);
@@ -216,34 +242,165 @@ async function createConversation() {
   }
 }
 
+// Открывает POST SSE-поток ответа ассистента и передаёт именованные события в onEvent. Разбор
+// протокола SSE полностью делегирован fetchEventSource.
+// openWhenHidden отключает авто-обрыв при уходе со вкладки.
+function requestMessageStream(conversationId, text, onEvent, signal) {
+  return fetchEventSource(`/api/conversations/${conversationId}/messages/stream`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ content: text }),
+    signal,
+    openWhenHidden: true,
+    async onopen(response) {
+      if (response.ok && response.headers.get("content-type")?.startsWith(EventStreamContentType)) {
+        return;
+      }
+      const body = await response.json().catch(() => null);
+      const err = new Error(typeof body?.detail === "string" ? body.detail : GENERIC_NETWORK_ERROR);
+      err.status = response.status;
+      throw err;
+    },
+    onmessage(message) {
+      let data = null;
+      if (message.data) {
+        try {
+          data = JSON.parse(message.data);
+        } catch {
+          data = null;
+        }
+      }
+      onEvent(message.event, data);
+    },
+    onerror(err) {
+      throw err;
+    },
+  });
+}
+
+// Обрабатывает семантические события активной генерации и обновляет временный ответ ассистента.
+async function consumeMessageStream(conversationId, text, assistantEl, signal) {
+  let outcome = null;
+  let errorMessage = GENERIC_NETWORK_ERROR;
+  let assistantText = "";
+
+  function onEvent(eventName, data) {
+    if (eventName === "started") {
+      activeGenerationId = data?.generation_id ?? null;
+      stopBtn.disabled = !activeGenerationId;
+    } else if (eventName === "delta") {
+      generatingIndicatorEl.hidden = true;
+      assistantText += data?.text ?? "";
+      assistantEl.textContent = assistantText;
+      scrollMessagesToBottom();
+    } else if (eventName === "completed") {
+      outcome = "completed";
+    } else if (eventName === "cancelled") {
+      outcome = "cancelled";
+    } else if (eventName === "error") {
+      outcome = "error";
+      errorMessage = data?.message || GENERIC_NETWORK_ERROR;
+    }
+  }
+
+  try {
+    await requestMessageStream(conversationId, text, onEvent, signal);
+  } catch (err) {
+    if (signal.aborted || err.name === "AbortError") {
+      return { outcome: "cancelled", errorMessage };
+    }
+    return { outcome: "error", errorMessage: err.message || GENERIC_NETWORK_ERROR, status: err.status };
+  }
+
+  if (outcome === null) {
+    outcome = signal.aborted ? "cancelled" : "error";
+  }
+  return { outcome, errorMessage };
+}
+
+
+async function applyStreamResult(outcome, errorMessage, userEl, assistantEl) {
+  if (outcome === "cancelled") {
+    assistantEl.textContent = assistantEl.textContent
+      ? `${assistantEl.textContent}${CANCELLED_SUFFIX}`
+      : "Ответ остановлен.";
+  } else if (outcome === "error") {
+    userEl.remove();
+    assistantEl.remove();
+    if (messagesEl.querySelectorAll(".message").length === 0) {
+      messagesEmptyEl.hidden = false;
+    }
+    showError(errorMessage);
+  }
+
+  if (outcome === "completed") {
+    await loadConversations();
+  }
+  await fetchTokenUsage();
+}
+
+function cleanupStreamingState() {
+  generatingIndicatorEl.hidden = true;
+  activeAbortController = null;
+  activeGenerationId = null;
+  setStreaming(false);
+}
+
 async function sendMessage(text) {
   const conversationId = state.activeConversationId;
   hideError();
-  setBusy(true);
   hideDocumentUploadMessage();
-  generatingIndicatorEl.hidden = false;
-  try {
-    const result = await apiRequest(`/api/conversations/${conversationId}/messages`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ content: text }),
-    });
-    appendMessage(result.user_message.role, result.user_message.content);
-    appendMessage(result.assistant_message.role, result.assistant_message.content);
-    messageInputEl.value = "";
-    resizeMessageInput();
+  setStreaming(true);
+  activeGenerationId = null;
+  stopBtn.disabled = true; // до события started отменять на backend ещё нечего
 
-    await loadConversations();
+  messagesEmptyEl.hidden = true;
+  const userEl = createMessageElement("user", text);
+  messagesEl.appendChild(userEl);
+  const assistantEl = createMessageElement("assistant", "");
+  messagesEl.appendChild(assistantEl);
+  scrollMessagesToBottom();
+  generatingIndicatorEl.hidden = false;
+
+  messageInputEl.value = "";
+  resizeMessageInput();
+
+  const controller = new AbortController();
+  activeAbortController = controller;
+
+  const { outcome, errorMessage, status } = await consumeMessageStream(conversationId, text, assistantEl, controller.signal);
+  if (status === 429) {
     await fetchTokenUsage();
-  } catch (err) {
-    showError(err.message);
-    if (err.status === 429) {
-      await fetchTokenUsage();
+  }
+  cleanupStreamingState();
+
+  await applyStreamResult(outcome, errorMessage, userEl, assistantEl);
+  messageInputEl.focus();
+}
+
+// Останавливает активную генерацию после подтверждения отмены backend: локальный SSE-клиент
+// обрывается только после подтверждённой (204) отмены — иначе (404/сетевая ошибка/иной статус)
+// поток не трогаем и даём кнопке снова стать доступной для повтора, чтобы не выдать незавершённую
+// отмену за успешную. Пока generation_id не получен от сервера (событие started), отменять на
+// backend нечего
+async function stopGeneration() {
+  if (!state.isStreaming || !activeGenerationId) {
+    return;
+  }
+  stopBtn.disabled = true;
+  try {
+    let cancelStatus = null;
+    try {
+      const cancelResp = await fetch(`/api/generations/${activeGenerationId}/cancel`, { method: "POST" });
+      cancelStatus = cancelResp.status;
+    } catch {
+      cancelStatus = null;
+    }
+    if (cancelStatus === 204 && activeAbortController) {
+      activeAbortController.abort();
     }
   } finally {
-    generatingIndicatorEl.hidden = true;
-    setBusy(false);
-    messageInputEl.focus();
+    stopBtn.disabled = false;
   }
 }
 
@@ -295,17 +452,21 @@ async function logout() {
 }
 
 newConversationBtn.addEventListener("click", () => {
-  if (state.isBusy) {
+  if (isNavigationBlocked()) {
     return;
   }
   createConversation();
 });
 
 logoutBtn.addEventListener("click", () => {
-  if (state.isBusy) {
+  if (isNavigationBlocked()) {
     return;
   }
   logout();
+});
+
+stopBtn.addEventListener("click", () => {
+  stopGeneration();
 });
 
 uploadDocumentBtn.addEventListener("click", () => {
@@ -325,7 +486,7 @@ documentFileInputEl.addEventListener("change", () => {
 
 messageFormEl.addEventListener("submit", (event) => {
   event.preventDefault();
-  if (state.isBusy) {
+  if (isNavigationBlocked()) {
     return;
   }
   const text = messageInputEl.value.trim();
