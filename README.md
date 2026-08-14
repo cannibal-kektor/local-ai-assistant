@@ -26,12 +26,15 @@ local-ai-assistant/
 │   └── src/
 │       └── local_ai_assistant/
 │           ├── application/       # ChatService, AuthService, TokenQuotaService, RetrievalService,
-│           │                     # DocumentIngestionService, text_document_parser, text_chunker
+│           │                     # DocumentIngestionService, text_document_parser, text_chunker,
+│           │                     # ToolCallingAgent
 │           ├── domain/            # Conversation, Message, User, TokenUsage, RetrievedChunk,
 │           │                     # PreparedChunk, IngestedDocument
-│           ├── infrastructure/    # Psycopg, явный SQL, Ollama-клиенты (чат и эмбеддинги), pgvector, bcrypt
+│           ├── infrastructure/    # Psycopg, явный SQL, Ollama-клиенты (чат и эмбеддинги), pgvector,
+│           │                     # bcrypt, tools/ (SQLReadTool, FileReadTool, TokenCountTool)
 │           ├── ports/             # ConversationRepository, UserRepository, TokenUsageRepository,
-│           │                     # PasswordHasher, LLMClient, EmbeddingClient, DocumentRepository
+│           │                     # PasswordHasher, LLMClient, EmbeddingClient, DocumentRepository,
+│           │                     # Tool
 │           ├── presentation/
 │           │   ├── console.py     # консольный интерфейс
 │           │   └── api/           # FastAPI: схемы, роуты, обработчики ошибок
@@ -108,6 +111,33 @@ export RAG_MIN_SIMILARITY=0.35  # минимальное косинусное с
 export DOCUMENT_MAX_SIZE_BYTES=1048576  # максимальный размер файла в байтах
 export DOCUMENT_CHUNK_SIZE=1200         # максимальный размер фрагмента в символах
 export DOCUMENT_CHUNK_OVERLAP=200       # перекрытие между соседними фрагментами в символах
+```
+
+### Агент с инструментами
+
+RAG (см. выше) по-прежнему выполняется отдельно и добавляет контекст базы знаний до
+запуска агента — в инструмент он не превращён.
+
+Доступные инструменты:
+
+```text
+SQLRead     — один read-only SQL-запрос к БД приложения (можно изучить схему через
+              information_schema.tables/columns)
+FileRead    — чтение .txt файла из каталога FILE_READ_ROOT
+TokenCount  — подсчёт токенов настроенного токенизатора в переданном тексте
+```
+
+Настройки:
+
+```bash
+export FILE_READ_ROOT="/root/tz/tool-files"          # обязательна, каталог должен существовать
+
+export AGENT_MAX_STEPS=5                    # предел шагов цикла «модель → инструмент» (> 0)
+export SQL_READ_MAX_ROWS=100                # максимум строк в результате SQLRead (> 0)
+export SQL_READ_TIMEOUT_MS=3000             # таймаут SQL-запроса в миллисекундах (> 0)
+export SQL_READ_MAX_RESULT_CHARS=20000      # максимальная длина сериализованного результата (> 0)
+export FILE_READ_MAX_SIZE_BYTES=1048576     # максимальный размер читаемого файла в байтах (> 0)
+export TOKEN_COUNT_TOKENIZER_MODEL="Qwen/Qwen3-0.6B"  # должна соответствовать OLLAMA_MODEL
 ```
 
 ## Запуск консольного интерфейса

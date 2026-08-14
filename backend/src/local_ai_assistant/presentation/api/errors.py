@@ -13,6 +13,7 @@ from local_ai_assistant.application.document_ingestion_service import (
 )
 from local_ai_assistant.application.text_document_parser import EmptyDocumentError, InvalidDocumentEncodingError
 from local_ai_assistant.application.token_quota_service import TokenLimitExceededError
+from local_ai_assistant.application.tool_calling_agent import AgentMaxStepsExceededError
 from local_ai_assistant.domain.conversation import ConversationNotFoundError
 from local_ai_assistant.ports.document_repository import DocumentRepositoryError, DocumentSaveError
 from local_ai_assistant.ports.embedding import EmbeddingError
@@ -22,6 +23,7 @@ logger = logging.getLogger(__name__)
 
 _INVALID_REQUEST_MESSAGE = "Некорректный запрос."
 _LLM_ERROR_MESSAGE = "Не удалось получить ответ от локальной модели. Попробуйте ещё раз позже."
+_AGENT_MAX_STEPS_MESSAGE = "Ассистенту потребовалось слишком много шагов для ответа. Попробуйте переформулировать запрос."
 _RETRIEVAL_ERROR_MESSAGE = "Не удалось получить контекст базы знаний. Попробуйте ещё раз позже."
 _GENERIC_ERROR_MESSAGE = "Внутренняя ошибка сервера. Попробуйте ещё раз позже."
 _NOT_FOUND_MESSAGE = "Ресурс не найден."
@@ -54,6 +56,12 @@ def register_exception_handlers(app: FastAPI) -> None:
             status_code=status.HTTP_429_TOO_MANY_REQUESTS,
             content={"detail": _TOKEN_LIMIT_EXCEEDED_MESSAGE},
         )
+
+    @app.exception_handler(AgentMaxStepsExceededError)
+    async def _handle_agent_max_steps_exceeded(request: Request, exc: AgentMaxStepsExceededError) -> JSONResponse:
+        """Возвращает 502, если агент исчерпал лимит шагов, не сформировав окончательный ответ."""
+        logger.error("Агент превысил лимит шагов выполнения: %s", exc)
+        return JSONResponse(status_code=status.HTTP_502_BAD_GATEWAY, content={"detail": _AGENT_MAX_STEPS_MESSAGE})
 
     @app.exception_handler(LLMError)
     async def _handle_llm_error(request: Request, exc: LLMError) -> JSONResponse:
