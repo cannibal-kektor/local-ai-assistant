@@ -1,10 +1,18 @@
 from __future__ import annotations
 
 import json
-from collections.abc import Sequence
+from collections.abc import Iterator, Sequence
 from dataclasses import dataclass
+from contextlib import closing
 
-from local_ai_assistant.ports.llm import AgentMessage, LLMClient, LLMError
+from local_ai_assistant.application.cancellation import CancellationToken, GenerationCancelledError
+from local_ai_assistant.ports.llm import (
+    AgentMessage,
+    LLMClient,
+    LLMError,
+    LLMStreamCompleted,
+    LLMTextDelta,
+)
 from local_ai_assistant.ports.tool import Tool, ToolCall, ToolDefinition, ToolResult
 
 # Транзитная системная инструкция агента.
@@ -53,6 +61,28 @@ class AgentMaxStepsExceededError(AgentExecutionError):
     pass
 
 
+class AgentCancelledError(AgentExecutionError):
+    """Поднимается, когда пользователь отменил генерацию."""
+
+
+@dataclass(frozen=True, slots=True)
+class AgentTextDelta:
+    """Фрагмент видимого пользователю текста ответа, полученный в рамках потокового шага агента."""
+
+    text: str
+
+
+@dataclass(frozen=True, slots=True)
+class AgentStreamCompleted:
+    """Финальное событие успешного завершения агента с полным текстом и расходом токенов."""
+
+    content: str
+    usage: AgentUsage
+
+
+AgentStreamEvent = AgentTextDelta | AgentStreamCompleted
+
+
 class ToolCallingAgent:
     def __init__(self, llm_client: LLMClient, tools: Sequence[Tool], max_steps: int) -> None:
         """Сохраняет LLM-клиента, доступные модели инструменты и предел числа шагов цикла агента."""
@@ -62,53 +92,156 @@ class ToolCallingAgent:
         self._max_steps = max_steps
 
     def run(self, messages: Sequence[AgentMessage]) -> AgentResponse:
-        """Запускает ограниченный цикл агента: на каждом шаге LLM сама решает, нужен ли инструмент,
-        какой именно и в каком порядке, пока не вернёт окончательный ответ без вызовов инструментов
-        либо не будет достигнут предел числа шагов."""
+        """Выполняет агента без потоковой отдачи промежуточных текстовых фрагментов."""
+        with closing(
+                self.run_stream(messages, CancellationToken())
+        ) as stream:
+            for event in stream:
+                if isinstance(event, AgentStreamCompleted):
+                    return AgentResponse(
+                        content=event.content,
+                        usage=event.usage,
+                    )
+
+        raise AssertionError(
+            "run_stream() завершился без события AgentStreamCompleted"
+        )
+
+    def run_stream(
+        self,
+        messages: Sequence[AgentMessage],
+        cancellation: CancellationToken,
+    ) -> Iterator[AgentStreamEvent]:
+        """Потоково выполняет цикл агента с инструментами, накоплением usage и поддержкой отмены."""
         transcript: list[AgentMessage] = [AgentMessage(role="system", content=_AGENT_SYSTEM_PROMPT), *messages]
+
+        visible_parts: list[str] = []
         prompt_tokens = 0
         completion_tokens = 0
 
-        for _ in range(self._max_steps):
-            try:
-                response = self._llm_client.generate(transcript, self._tool_definitions)
-            except LLMError as exc:
-                # Если до сбоя уже были успешные вызовы LLM, их использование токенов не теряется —
-                # оно попадает в исключение и будет списано вызывающей стороной перед повторным
-                # поднятием ошибки.
-                if prompt_tokens or completion_tokens:
+        try:
+            for _ in range(self._max_steps):
+                cancellation.raise_if_cancelled()
+
+                response = None
+
+                try:
+                    with closing(
+                            self._llm_client.generate_stream(
+                                transcript,
+                                self._tool_definitions,
+                                cancellation.raise_if_cancelled,
+                            )
+                    ) as stream:
+                        for event in stream:
+                            match event:
+                                case LLMTextDelta(text=text):
+                                    cancellation.raise_if_cancelled()
+                                    visible_parts.append(text)
+                                    yield AgentTextDelta(text=text)
+
+                                case LLMStreamCompleted(response=completed_response):
+                                    response = completed_response
+
+                except LLMError as exc:
+                    usage = _build_usage(prompt_tokens, completion_tokens)
+
+                    if usage.prompt_tokens or usage.completion_tokens:
+                        raise AgentExecutionError(
+                            "Сбой обращения к языковой модели в процессе выполнения агента.",
+                            usage=usage
+                        ) from exc
+
+                    raise
+
+                if response is None:
                     raise AgentExecutionError(
-                        "Сбой обращения к языковой модели в процессе выполнения агента.",
-                        usage=AgentUsage(prompt_tokens=prompt_tokens, completion_tokens=completion_tokens),
-                    ) from exc
-                raise
+                        "Реализация языковой модели завершила поток без итогового ответа.",
+                        usage=_build_usage(prompt_tokens, completion_tokens),
+                    )
 
-            prompt_tokens += response.prompt_tokens
-            completion_tokens += response.completion_tokens
+                prompt_tokens += response.prompt_tokens
+                completion_tokens += response.completion_tokens
 
-            if not response.tool_calls:
-                return AgentResponse(
-                    content=response.content or "",
-                    usage=AgentUsage(prompt_tokens=prompt_tokens, completion_tokens=completion_tokens),
+                cancellation.raise_if_cancelled()
+
+                if not response.tool_calls:
+                    yield AgentStreamCompleted(
+                        content="".join(visible_parts),
+                        usage=_build_usage(prompt_tokens,completion_tokens)
+                    )
+                    return
+
+                transcript.append(
+                    AgentMessage(
+                        role="assistant",
+                        content=response.content,
+                        tool_calls=response.tool_calls,
+                    )
                 )
 
-            transcript.append(
-                AgentMessage(role="assistant", content=response.content, tool_calls=response.tool_calls)
-            )
-            for tool_call in response.tool_calls:
-                result = self._execute_tool(tool_call)
-                transcript.append(AgentMessage(role="tool", content=result.content, tool_call_id=tool_call.id))
+                self._append_tool_results(transcript, response.tool_calls, cancellation)
 
-        raise AgentMaxStepsExceededError(
-            "Агент превысил максимально допустимое число шагов и не смог сформировать ответ.",
-            usage=AgentUsage(prompt_tokens=prompt_tokens, completion_tokens=completion_tokens),
-        )
+            raise AgentMaxStepsExceededError(
+                "Агент превысил максимально допустимое число шагов и не смог сформировать ответ.",
+                usage=_build_usage(
+                    prompt_tokens,
+                    completion_tokens,
+                ),
+            )
+
+        except GenerationCancelledError as exc:
+            raise AgentCancelledError(
+                "генерация отменена пользователем",
+                usage=_build_usage(prompt_tokens, completion_tokens)
+            ) from exc
+
+    def _append_tool_results(
+        self,
+        transcript: list[AgentMessage],
+        tool_calls: Sequence[ToolCall],
+        cancellation: CancellationToken,
+    ) -> None:
+        """Выполняет вызовы инструментов и добавляет их результаты в историю агента."""
+        for tool_call in tool_calls:
+            cancellation.raise_if_cancelled()
+
+            result = self._execute_tool(tool_call)
+
+            cancellation.raise_if_cancelled()
+
+            transcript.append(
+                AgentMessage(
+                    role="tool",
+                    content=result.content,
+                    tool_call_id=tool_call.id,
+                )
+            )
 
     def _execute_tool(self, tool_call: ToolCall) -> ToolResult:
         """Выполняет запрошенный инструмент по имени или безопасно возвращает ошибку, если модель
         запросила неизвестный инструмент — без поднятия исключений."""
         tool = self._tools.get(tool_call.name)
         if tool is None:
-            error = {"ok": False, "error": f"неизвестный инструмент: {tool_call.name}"}
-            return ToolResult(ok=False, content=json.dumps(error, ensure_ascii=False))
+            return ToolResult(
+                ok=False,
+                content=json.dumps(
+                    {
+                        "ok": False,
+                        "error": f"неизвестный инструмент: {tool_call.name}",
+                    },
+                    ensure_ascii=False,
+                ),
+            )
         return tool.execute(tool_call.arguments)
+
+
+def _build_usage(
+    prompt_tokens: int,
+    completion_tokens: int,
+) -> AgentUsage:
+    """Создаёт снимок накопленного фактического использования токенов."""
+    return AgentUsage(
+        prompt_tokens=prompt_tokens,
+        completion_tokens=completion_tokens,
+    )

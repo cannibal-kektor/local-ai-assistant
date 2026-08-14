@@ -11,6 +11,7 @@ from local_ai_assistant.application.document_ingestion_service import (
     DocumentTitleTooLongError,
     UnsupportedDocumentTypeError,
 )
+from local_ai_assistant.application.generation_registry import GenerationNotFoundError
 from local_ai_assistant.application.text_document_parser import EmptyDocumentError, InvalidDocumentEncodingError
 from local_ai_assistant.application.token_quota_service import TokenLimitExceededError
 from local_ai_assistant.application.tool_calling_agent import AgentMaxStepsExceededError
@@ -42,6 +43,11 @@ def register_exception_handlers(app: FastAPI) -> None:
     @app.exception_handler(ConversationNotFoundError)
     async def _handle_conversation_not_found(request: Request, exc: ConversationNotFoundError) -> JSONResponse:
         """Возвращает 404, если запрошенный диалог не существует."""
+        return JSONResponse(status_code=status.HTTP_404_NOT_FOUND, content={"detail": _NOT_FOUND_MESSAGE})
+
+    @app.exception_handler(GenerationNotFoundError)
+    async def _handle_generation_not_found(request: Request, exc: GenerationNotFoundError) -> JSONResponse:
+        """Возвращает 404 для несуществующей или чужой генерации """
         return JSONResponse(status_code=status.HTTP_404_NOT_FOUND, content={"detail": _NOT_FOUND_MESSAGE})
 
     @app.exception_handler(BlankInputError)

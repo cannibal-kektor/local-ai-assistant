@@ -45,8 +45,11 @@ local-ai-assistant/
     ├── index.html
     ├── login.html
     ├── styles.css
-    ├── app.js
-    └── login.js
+    ├── app.js          # исходник
+    ├── app.bundle.js   # сгенерированный `npm run build` браузерный бандл
+    ├── login.js
+    ├── package.json
+    └── package-lock.json
 ```
 
 ## Установка
@@ -138,6 +141,41 @@ export SQL_READ_TIMEOUT_MS=3000             # таймаут SQL-запроса 
 export SQL_READ_MAX_RESULT_CHARS=20000      # максимальная длина сериализованного результата (> 0)
 export FILE_READ_MAX_SIZE_BYTES=1048576     # максимальный размер читаемого файла в байтах (> 0)
 export TOKEN_COUNT_TOKENIZER_MODEL="Qwen/Qwen3-0.6B"  # должна соответствовать OLLAMA_MODEL
+```
+
+### Потоковая генерация и отмена
+
+Браузерный интерфейс отправляет сообщения через потоковый endpoint и отображает ответ ассистента
+по мере его генерации, не дожидаясь полного ответа:
+
+```text
+POST /api/conversations/{conversation_id}/messages/stream
+```
+
+Ответ — Server-Sent Events (`Content-Type: text/event-stream`) События:
+
+```text
+event: started
+data: {"generation_id":"..."}
+
+event: delta
+data: {"text":"..."}   — фрагмент текста как есть от Ollama, ноль и более раз
+
+event: completed
+data: {}
+
+event: cancelled
+data: {}
+
+event: error
+data: {"message":"..."}
+```
+
+
+Пользователь может остановить активную генерацию кнопкой «Остановить»:
+
+```text
+POST /api/generations/{generation_id}/cancel
 ```
 
 ## Запуск консольного интерфейса

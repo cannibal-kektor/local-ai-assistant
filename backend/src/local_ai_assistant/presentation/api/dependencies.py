@@ -8,6 +8,7 @@ from fastapi import Depends, HTTPException, Request, status
 from local_ai_assistant.application.auth_service import AuthService
 from local_ai_assistant.application.chat_service import ChatService
 from local_ai_assistant.application.document_ingestion_service import DocumentIngestionService
+from local_ai_assistant.application.generation_registry import GenerationRegistry
 from local_ai_assistant.application.token_quota_service import TokenQuotaService
 from local_ai_assistant.domain.user import User
 from local_ai_assistant.ports.user_repository import UserRepository
@@ -64,6 +65,14 @@ def get_document_max_size_bytes(request: Request) -> int:
 
 
 DocumentMaxSizeBytesDep = Annotated[int, Depends(get_document_max_size_bytes)]
+
+
+def get_generation_registry(request: Request) -> GenerationRegistry:
+    """Возвращает GenerationRegistry, помещённый в состояние приложения при его создании фабрикой."""
+    return request.app.state.generation_registry
+
+
+GenerationRegistryDep = Annotated[GenerationRegistry, Depends(get_generation_registry)]
 
 
 def resolve_current_user(request: Request, user_repository: UserRepositoryDep) -> User | None:

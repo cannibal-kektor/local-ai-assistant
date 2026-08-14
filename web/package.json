@@ -1,0 +1,14 @@
+{
+  "name": "local-ai-assistant-web",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "esbuild app.js --bundle --platform=browser --format=iife --outfile=app.bundle.js --banner:js=\"// Сгенерировано командой npm run build из app.js — не редактировать вручную.\""
+  },
+  "dependencies": {
+    "@microsoft/fetch-event-source": "^2.0.1"
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.2"
+  }
+}

@@ -22,6 +22,7 @@ def create_app() -> FastAPI:
         services.user_repository,
         services.token_quota_service,
         services.document_ingestion_service,
+        services.generation_registry,
         web_dir=_WEB_DIR,
         session_secret=web_settings.session_secret,
         document_max_size_bytes=settings.document_max_size_bytes,
